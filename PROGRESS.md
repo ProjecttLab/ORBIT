@@ -9,7 +9,7 @@ Implemented local Ollama streaming, saved chats, text search, renaming, deletion
 - Twelve standard library tests cover chat persistence and search, memory, the learning switch, feedback deletion, benchmark isolation, request authentication, model availability, cancellation, interrupted streams, limits, version comparison and simulated upgrade integrity.
 - Linux Chromium and Ollama with Qwen3 1.7B were used for a real local chat. A temporary memory about a preferred programming language was included and the model replied correctly. The history reopened with its feedback label intact.
 - One warm benchmark in the Linux test environment returned first text in 1.62 seconds and generated 128 tokens at 5.2 tokens per second. This was a cloud CPU test, not an ASUS GPU measurement.
-- The release workflow runs tests on Windows and starts the packaged runtime in smoke-test mode before publishing. The Windows check covers runtime extraction, core imports, SQLite and loopback server creation. See Actions for each release's result.
+- The v0.1.0 Windows release passed the tests and packaged smoke check, including extraction, core imports, SQLite and loopback server creation. See [the Windows build](https://github.com/ProjecttLab/ORBIT/actions/runs/50523243233). The separate Check private updater workflow uses a temporary placeholder as the old executable, downloads the real release, and checks replacement and backup. It never launches the download.
 
 ### Still to validate on the ASUS laptop
 

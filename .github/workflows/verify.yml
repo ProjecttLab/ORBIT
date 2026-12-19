@@ -1,0 +1,30 @@
+name: Check private updater
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Build and release ORBIT"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/verify.yml
+      - tests/check_release.py
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download the private release and exercise replacement in a temporary folder
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m unittest discover -s tests -p check_release.py -v
