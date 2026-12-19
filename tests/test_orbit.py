@@ -1,0 +1,192 @@
+import hashlib
+import http.client
+import http.server
+import io
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import brain
+import updates
+from app import Handler, Orbit
+from store import MODELS
+
+
+def result():
+    return io.BytesIO(
+        b'{"message":{"content":"Hello "}}\n{"message":{"content":"world"}}\n'
+        b'{"done":true,"eval_count":2,"eval_duration":100000000}\n'
+    )
+
+
+class LocalTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.app = Orbit(self.root)
+        self.store = self.app.store
+
+    def ask(self, q, chat=0):
+        parts = []
+        with (
+            patch("brain.installed", return_value=MODELS),
+            patch("brain.request", return_value=result()),
+        ):
+            self.app.stream(
+                "ask", {"id": chat, "message": q}, lambda **v: parts.append(v)
+            )
+        self.assertEqual(
+            [p["delta"] for p in parts if "delta" in p], ["Hello ", "world"]
+        )
+        self.assertEqual(parts[-1]["metrics"]["speed"], 20)
+        return parts[0]
+
+    def test_history_and_rename(self):
+        c = self.ask("binary search")
+        self.ask("give example", c["chat"])
+        self.app.action("rename", {"id": c["chat"], "title": "Study"})
+        other = Orbit(self.root)
+        self.assertEqual(
+            other.action("state", {"search": "example"})["chats"][0]["title"], "Study"
+        )
+        turns = other.action("chat", {"id": c["chat"]})
+        self.assertEqual([r["answer"] for r in turns], ["Hello world"] * 2)
+
+    def test_feedback_retraining_and_cascade(self):
+        t = self.ask("binary search example")
+        self.app.action("feedback", {"id": t["turn"], "style": "detail"})
+        self.assertEqual(self.ask("binary search")["style"], "detail")
+        self.store.save(learn="0")
+        self.assertIsNone(self.ask("binary search")["style"])
+        self.store.save(learn="1")
+        self.app.action("delete", {"id": t["chat"]})
+        self.assertEqual(self.store.snapshot()["samples"], [])
+        self.assertIsNone(self.ask("binary search")["style"])
+
+    def test_memory_and_recall(self):
+        self.app.action("note", {"note": "Use Java"})
+        self.ask("binary search")
+        context = lambda: self.store.context(
+            0, "binary search code", self.store.config()
+        )
+        self.assertIn("Use Java", context()[0][0]["content"])
+        self.assertTrue(context()[2])
+        self.store.save(recall="0")
+        self.assertFalse(context()[2])
+        self.app.action("forget", {"id": 1})
+        self.assertNotIn("Use Java", context()[0][0]["content"])
+
+    def test_benchmark_separate(self):
+        with (
+            patch("brain.installed", return_value=MODELS),
+            patch("brain.request", return_value=result()),
+        ):
+            self.app.stream("benchmark", {}, lambda **kw: None)
+        self.assertEqual(self.store.snapshot()["results"][0]["tokens"], 2)
+        self.assertEqual(self.store.snapshot()["chats"], [])
+
+    def test_error_preserves_question(self):
+        with (
+            patch("brain.installed", return_value=MODELS),
+            patch("brain.request", return_value=io.BytesIO(b"")),
+        ):
+            with self.assertRaises(ValueError):
+                self.app.stream("ask", {"message": "try again"}, lambda **v: None)
+        self.assertEqual(self.app.action("chat", {"id": 1})[0]["state"], "interrupted")
+        self.assertFalse(self.app.job.locked())
+
+    def test_stop(self):
+        def stop(**event):
+            if "delta" in event:
+                self.app.action("stop", {})
+
+        with (
+            patch("brain.installed", return_value=MODELS),
+            patch("brain.request", return_value=result()),
+        ):
+            self.app.stream("ask", {"message": "test"}, stop)
+        self.assertEqual(self.app.action("chat", {"id": 1})[0]["state"], "stopped")
+
+    def test_missing_model(self):
+        with patch("brain.installed", return_value=None):
+            with self.assertRaisesRegex(ValueError, "Model setup"):
+                self.app.stream("ask", {"message": "test"}, lambda **v: None)
+
+    def test_model_download(self):
+        with patch("brain.request", return_value=io.BytesIO(b'{"status":"success"}\n')):
+            brain.pull(MODELS[0], lambda **kw: None, threading.Event())
+        with self.assertRaises(ValueError):
+            brain.pull("cloud", None, None)
+
+    def test_private_http(self):
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as srv:
+            srv.host = f"127.0.0.1:{srv.server_port}"
+            srv.app = self.app
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for origin, token, expected in [
+                    ("https://evil.invalid", self.app.token, 403),
+                    ("http://" + srv.host, "bad", 403),
+                    ("http://" + srv.host, self.app.token, 200),
+                ]:
+                    conn = http.client.HTTPConnection(srv.host, timeout=3)
+                    conn.request(
+                        "POST", "/api/state", "{}", {"Origin": origin, "X-Orbit": token}
+                    )
+                    reply = conn.getresponse()
+                    self.assertEqual(reply.status, expected)
+                    reply.read()
+                    conn.close()
+            finally:
+                srv.shutdown()
+
+    def test_context_bound(self):
+        chat = 0
+        for i in range(18):
+            chat, turn = self.store.begin(chat, "question" + str(i), MODELS[0])
+            self.store.finish(turn, "a", "done")
+        msg, _, _ = self.store.context(chat, "new", self.store.config())
+        self.assertEqual(len(msg), 18)
+        self.assertEqual(msg[-3]["content"], "question17")
+
+    def test_version(self):
+        self.assertGreater(updates.version("0.10.0"), updates.version("0.9.5"))
+        for bad in ("1.0", "v1.3.2", "../1.1.1", "1.3.1-beta", "2.01.0"):
+            with self.assertRaises(ValueError):
+                updates.version(bad)
+
+    def test_updates(self):
+        target = self.root / "ORBIT.exe"
+        target.write_bytes(b"previous version")
+        blob = b"MZtest update"
+        digest = "sha256:" + hashlib.sha256(blob).hexdigest()
+        asset = dict(name="ORBIT.exe", size=len(blob), id=123, digest=digest)
+        rel = dict(tag_name="v0.10.0", draft=False, prerelease=False, assets=[asset])
+
+        def fetch(path, limit, binary=False):
+            return blob if binary else json.dumps(rel).encode()
+
+        with patch("updates.fetch", side_effect=fetch):
+            self.assertTrue(updates.release("0.9.0", "")[0]["available"])
+            self.assertFalse(updates.release("0.10.0", "")[0]["available"])
+            with self.assertRaises(ValueError):
+                updates.install(target, "", "0.11.0", "0.10.0")
+            with self.assertRaises(ValueError):
+                updates.install(target, "", "0.9.0", "0.9.1")
+            with self.assertRaises(ValueError):
+                updates.install(target, "A" * 43 + "=", "0.9.0", "0.10.0")
+            asset["digest"] = "wrong"
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                updates.install(target, "", "0.9.0", "0.10.0")
+            self.assertEqual(target.read_bytes(), b"previous version")
+            asset["digest"] = digest
+            updates.install(target, "", "0.9.0", "0.10.0")
+            self.assertEqual(target.read_bytes(), blob)
+            self.assertEqual(
+                (self.root / "ORBIT.previous.exe").read_bytes(), b"previous version"
+            )

@@ -10,3 +10,4 @@ __pycache__/
 dist/
 .env*
 *.log
+.ruff_cache/

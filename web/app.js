@@ -1,0 +1,750 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const rail = $("#history"),
+  dialog = $("dialog"),
+  panel = $("#panel"),
+  promptBox = $("#prompt");
+const transcript = $("#transcript"),
+  esc = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+const icon = (name) =>
+  '<svg aria-hidden="true"><use href="icons.svg#' + name + '"></use></svg>';
+const token = location.hash.slice(1) || sessionStorage.getItem("session");
+if (token) sessionStorage.setItem("session", token);
+history.replaceState(null, "", "/");
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+let state,
+  chat = 0,
+  turns = [],
+  installed = null,
+  working = "",
+  noticeTimer,
+  update = null,
+  queryN = 0;
+const samples = [
+  "Write a Python function to reverse a linked list. Explain the code with an example.",
+  "Explain binary search in simple English. Walk me through a small example.",
+  "Create a 7-day DSA study plan for my campus placements. Give me one practice problem per day.",
+];
+function btn(act, text, i = "", cls = "", id = "", title = "") {
+  return (
+    '<button class="' +
+    cls +
+    '" data-act="' +
+    act +
+    '" data-id="' +
+    esc(id) +
+    '" title="' +
+    esc(title || text) +
+    '">' +
+    (i ? icon(i) : "") +
+    esc(text) +
+    "</button>"
+  );
+}
+function notify(text) {
+  const el = $("#toast");
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (el.hidden = true), 4500);
+}
+function issue(e) {
+  const msg = e.message || String(e);
+  if (dialog.open) {
+    $("#warning")?.remove();
+    panel.insertAdjacentHTML(
+      "beforeend",
+      '<p class="problem" id="warning">' + esc(msg) + "</p>",
+    );
+    $("#warning").scrollIntoView({ block: "nearest" });
+  } else notify(msg);
+}
+async function api(op, data = {}, onEvent) {
+  const res = await fetch("/api/" + op, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Orbit": token },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw Error("Session expired. Reopen ORBIT.");
+  if (!onEvent) {
+    const obj = await res.json();
+    if (obj.error) throw Error(obj.error);
+    return obj.value;
+  }
+  let buffer = "",
+    done = false;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buffer += chunk.value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.error) throw Error(event.error);
+      if (event.done) done = true;
+      onEvent(event);
+    }
+  }
+  if (!done)
+    throw Error("Connection interrupted. Reopen this conversation to retry.");
+}
+function name(model) {
+  return model === "qwen3:4b" ? "Qwen3 4B" : "Qwen3 1.7B";
+}
+function available() {
+  return installed?.includes(state.config.model);
+}
+function renderStatus() {
+  $("#modelName").textContent = name(state.config.model);
+  $("#connection").classList.toggle("connected", !!available());
+  $("#status").textContent = available()
+    ? "Local model"
+    : installed === null
+      ? "Set up Ollama"
+      : "Get model";
+  $("#version").textContent = update?.available
+    ? "New version"
+    : "v" + state.version;
+  $("#version").classList.toggle("ready", !!update?.available);
+  $("#memoryCount").textContent = state.notes.length || "";
+}
+function historyHTML(list) {
+  return list
+    .map(
+      (c) =>
+        '<div class="row history ' +
+        (chat === c.id ? "current" : "") +
+        '"><button data-act="open" data-id="' +
+        c.id +
+        '">' +
+        icon("message-square") +
+        '<span class="ellipsis">' +
+        esc(c.title) +
+        "</span></button>" +
+        btn("edit", "", "ellipsis", "", c.id, "Chat options") +
+        "</div>",
+    )
+    .join("");
+}
+async function refresh() {
+  state = await api("state");
+  renderStatus();
+  rail.innerHTML =
+    historyHTML(state.chats) || '<div class="empty">No conversations yet</div>';
+}
+async function models() {
+  installed = (await api("models")).installed;
+  renderStatus();
+}
+function show(title, body) {
+  $("h2").textContent = title;
+  panel.innerHTML = body;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+function close() {
+  dialog.close();
+  document.body.classList.remove("open");
+}
+function toggle(key, label) {
+  return (
+    '<label class="toggle"><input type="checkbox" id="' +
+    key +
+    '" ' +
+    (state.config[key] === "1" ? "checked" : "") +
+    ">" +
+    esc(label) +
+    "</label>"
+  );
+}
+function modelChoice() {
+  return (
+    '<label>Local model<select id="model">' +
+    state.models
+      .map(
+        (m) =>
+          '<option value="' +
+          m +
+          '" ' +
+          (state.config.model === m ? "selected" : "") +
+          ">" +
+          name(m) +
+          (installed?.includes(m)
+            ? " · Installed"
+            : m.endsWith("4b")
+              ? " · ~2.5 GB"
+              : " · ~1.4 GB") +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
+function setup() {
+  let body = modelChoice();
+  if (installed === null) {
+    body +=
+      '<div class="box"><h3>Connect Ollama</h3><p>1. Install Ollama for Windows and open it.<br>2. Return here and check the connection.<br>3. Download a model to start chatting offline.</p><a class="btn" target="_blank" rel="noreferrer" href="https://ollama.com/download/windows">Get Ollama ' +
+      icon("arrow-up-right") +
+      "</a>" +
+      btn("recheck", "Check connection", "refresh-cw", "secondary") +
+      "</div>";
+  } else if (!available()) {
+    body +=
+      '<div class="box"><h3>Download ' +
+      name(state.config.model) +
+      "</h3><p>Ollama is connected. Download the model once to use it offline. This may take a few minutes.</p>" +
+      btn("pull", "Download model", "download", "primary") +
+      "</div>";
+  } else {
+    body +=
+      '<div class="box"><h3>Ready on this device</h3><p>Ollama is running. ORBIT releases the model after two idle minutes.</p>' +
+      btn("close", "Back to chat", "check", "primary") +
+      "</div>";
+  }
+  show(
+    "Model setup",
+    body +
+      "<p>Start with 1.7B to use less memory. Try 4B for more complex questions and compare both in Benchmarks.</p>",
+  );
+}
+async function settings(changes = {}) {
+  const c = state.config;
+  await api("settings", {
+    model: c.model,
+    learn: c.learn === "1",
+    recall: c.recall === "1",
+    auto: c.auto === "1",
+    ...changes,
+  });
+  await refresh();
+}
+function preferences() {
+  show(
+    "Settings",
+    btn(
+      "model",
+      name(state.config.model) + " · Model setup",
+      "cpu",
+      "panel-button",
+    ) +
+      toggle("learn", "Learn response style from my feedback") +
+      "<p>Shorter and More detail train a small local preference model on your questions. It never modifies Qwen’s weights. Turn this off to stop applying your preferences.</p>" +
+      toggle("recall", "Find related messages in other chats") +
+      "<p>Include up to one matching exchange from your last 200 completed turns. Keyword matches can be wrong. Recent messages in this chat are always used, subject to length limits.</p>" +
+      toggle("auto", "Check GitHub for updates on launch") +
+      "<p>Changes save automatically. ORBIT stores chats and preferences locally in an unencrypted SQLite file in %LOCALAPPDATA%\\ORBIT.</p>" +
+      btn(
+        "updates",
+        "Updates · v" + state.version,
+        "circle-arrow-down",
+        "secondary",
+      ),
+  );
+}
+function memory() {
+  const rows = state.notes
+    .map(
+      (n) =>
+        '<div class="box"><p>' +
+        esc(n.body) +
+        '</p><div class="row">' +
+        btn("editNote", "Edit", "pencil", "", n.id) +
+        btn("forget", "Remove", "trash-2", "danger", n.id) +
+        "</div></div>",
+    )
+    .join("");
+  const examples = state.samples
+    .map(
+      (t) =>
+        '<div class="row"><div class="ellipsis">' +
+        esc(t.question) +
+        "</div><small>" +
+        (t.style === "brief" ? "Shorter" : "More detail") +
+        "</small>" +
+        btn("clearOne", "", "x", "", t.id, "Forget feedback") +
+        "</div>",
+    )
+    .join("");
+  show(
+    "Memory",
+    toggle("recall", "Find related messages in other chats") +
+      "<p>ORBIT compares your question with up to 200 recent exchanges on this device. It can include one related exchange. Matches may be wrong.</p><p>Keep up to 10 notes for future chats. ORBIT includes your most recent notes in the local prompt, up to 1,200 characters.</p>" +
+      btn("editNote", "Add a memory", "plus", "primary") +
+      rows +
+      "<h3>Response preferences · " +
+      state.samples.length +
+      "</h3><p>Use Shorter or More detail below a reply to teach ORBIT your preference for similar questions. The latest 500 examples are used.</p>" +
+      examples +
+      (examples
+        ? btn("reset", "Clear all feedback", "trash-2", "danger")
+        : "") +
+      btn("settings", "Learning settings", "settings", "secondary"),
+  );
+}
+function benchmark() {
+  const rows = state.results
+    .map(
+      (r) =>
+        '<div class="box"><h3>' +
+        name(r.model) +
+        "</h3><p>" +
+        r.first +
+        " s to first text · " +
+        (r.speed ?? "—") +
+        " tokens/s<br>" +
+        r.tokens +
+        " tokens in " +
+        r.elapsed +
+        " s · " +
+        esc(r.created) +
+        " UTC</p></div>",
+    )
+    .join("");
+  show(
+    "Benchmarks",
+    modelChoice() +
+      "<p>Compare the same binary search question with each local model. The first run may include model loading. Run each twice with your laptop plugged in.</p>" +
+      (available()
+        ? btn("run", "Run benchmark", "play", "primary")
+        : btn("model", "Set up model", "cpu", "primary")) +
+      "<h3>Recent results</h3>" +
+      (rows || "<p>No runs yet. Results stay on this device.</p>"),
+  );
+}
+function updatesPage(msg = "") {
+  show(
+    "Updates",
+    '<div class="box"><h3>ORBIT Brain · v' +
+      state.version +
+      "</h3><p>" +
+      esc(state.repo) +
+      " · Stable releases</p>" +
+      (update?.available
+        ? "<h3>Version " +
+          esc(update.version) +
+          " available</h3><p>" +
+          esc(update.notes) +
+          "</p>" +
+          (state.windows
+            ? btn("install", "Download and restart", "download", "primary")
+            : "<p>Automatic installation requires the Windows app.</p>")
+        : "") +
+      '<p id="updateStatus">' +
+      esc(msg || (update && !update.available ? "You’re up to date." : "")) +
+      "</p>" +
+      btn("check", "Check for updates", "refresh-cw", "secondary") +
+      "</div>" +
+      '<p>This repository is private. Install <a href="https://cli.github.com/" target="_blank" rel="noreferrer">GitHub CLI</a>, run <code>gh auth login</code> in Terminal and sign in with repository access. ORBIT never stores your token.</p>' +
+      toggle("auto", "Check on launch") +
+      '<details><summary>Update verification</summary><p>ORBIT checks the SHA-256 digest from GitHub. A trusted publisher key also requires a valid Ed25519 signature. Only enter a public key you verified separately.</p><label>Optional signing public key<input id="pub" value="' +
+      esc(state.config.key) +
+      '" placeholder="Base64 public key"></label>' +
+      btn("saveKey", "Save key", "", "secondary") +
+      "</details>",
+  );
+}
+function content(s) {
+  return s
+    .split("\x60\x60\x60")
+    .map((part, i) =>
+      i % 2
+        ? "<pre><code>" + esc(part) + "</code></pre>"
+        : esc(part).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>"),
+    )
+    .join("");
+}
+function question(s) {
+  return (
+    '<article class="user"><div class="bubble">' + esc(s) + "</div></article>"
+  );
+}
+function assistant(text, meta = "") {
+  return (
+    '<article><div class="by"><img src="logo.svg" alt="">ORBIT <small>' +
+    esc(meta) +
+    '</small></div><div class="reply">' +
+    text +
+    "</div></article>"
+  );
+}
+function renderTurn(t) {
+  const actions =
+    t.state === "done" && state.config.learn === "1"
+      ? btn(
+          "brief",
+          "Shorter",
+          "align-left",
+          t.style === "brief" ? "active" : "",
+          t.id,
+        ) +
+        btn(
+          "detail",
+          "More detail",
+          "layers",
+          t.style === "detail" ? "active" : "",
+          t.id,
+        )
+      : "";
+  return (
+    question(t.question) +
+    assistant(
+      content(t.answer),
+      name(t.model) + (t.used ? " · " + t.used : ""),
+    ) +
+    '<article class="actions">' +
+    (t.answer ? btn("copy", "Copy", "copy", "", t.id) : "") +
+    actions +
+    (t.state === "done"
+      ? ""
+      : '<span class="notice">' +
+        (t.state === "limited" ? "Reply limit reached" : esc(t.state)) +
+        "</span>" +
+        btn("retry", "Retry", "rotate-ccw", "", t.id)) +
+    "</article>"
+  );
+}
+function bottom() {
+  transcript.scrollTop = transcript.scrollHeight;
+}
+function talking(yes) {
+  transcript.hidden = !yes;
+  $("#welcome").hidden = yes;
+  $("#quick").hidden = yes;
+  document.body.classList.toggle("talking", yes);
+}
+async function openChat(id) {
+  close();
+  chat = id;
+  turns = id ? await api("chat", { id }) : [];
+  talking(!!id);
+  transcript.innerHTML = turns.map(renderTurn).join("");
+  rail
+    .querySelectorAll(".history")
+    .forEach((el) =>
+      el.classList.toggle("current", +el.firstElementChild.dataset.id === id),
+    );
+  promptBox.value = "";
+  resize();
+  bottom();
+  promptBox.focus();
+}
+function resize() {
+  promptBox.style.height = "auto";
+  promptBox.style.height = Math.min(160, promptBox.scrollHeight) + "px";
+  $("#length").textContent =
+    promptBox.value.length > 3500 ? promptBox.value.length + "/4000" : "";
+}
+function busy(flag) {
+  working = flag;
+  promptBox.disabled = !!flag;
+  $("#send").innerHTML = icon(flag ? "square" : "arrow-up");
+  $("#send").title = flag ? "Stop generating" : "Send message";
+}
+async function ask() {
+  const message = promptBox.value.trim();
+  if (!message) return;
+  if (!available()) {
+    await models();
+    if (!available()) return setup();
+  }
+  busy("ask");
+  promptBox.value = "";
+  resize();
+  talking(true);
+  transcript.insertAdjacentHTML(
+    "beforeend",
+    question(message) + assistant("Thinking…"),
+  );
+  const reply = transcript.lastElementChild.querySelector(".reply");
+  let answer = "",
+    created = false,
+    problem = "";
+  bottom();
+  try {
+    await api("ask", { message, id: chat }, (e) => {
+      if (e.chat) {
+        created = true;
+        chat = e.chat;
+      }
+      if (e.delta) {
+        const follow =
+          transcript.scrollHeight -
+            transcript.scrollTop -
+            transcript.clientHeight <
+          90;
+        answer += e.delta;
+        reply.textContent = answer;
+        if (follow) bottom();
+      }
+    });
+  } catch (e) {
+    problem = e.message;
+  } finally {
+    busy("");
+    await refresh();
+    if (created) {
+      await openChat(chat);
+    } else {
+      transcript.lastElementChild.remove();
+      transcript.lastElementChild.remove();
+      talking(!!chat);
+      promptBox.value = message;
+      resize();
+    }
+    if (problem) notify(problem);
+  }
+}
+async function task(op) {
+  busy(op);
+  show(
+    op === "pull" ? "Model download" : "Running benchmark",
+    '<p id="running">Starting ' +
+      name(state.config.model) +
+      "…</p>" +
+      btn("stop", "Stop", "square", "secondary"),
+  );
+  try {
+    await api(op, {}, (e) => {
+      if (e.progress || e.delta)
+        $("#running").textContent =
+          e.progress || "Generating the test response…";
+    });
+    await refresh();
+    await models();
+    if (op === "pull") setup();
+    else benchmark();
+  } finally {
+    busy("");
+  }
+}
+async function check(manual = true) {
+  if (manual) updatesPage("Checking GitHub…");
+  try {
+    update = await api("check");
+    renderStatus();
+    if (manual && $("#updateStatus")) updatesPage();
+  } catch (e) {
+    update = null;
+    renderStatus();
+    if (manual && $("#updateStatus")) updatesPage(e.message);
+  }
+}
+async function action(a, id) {
+  if (a === "collapse")
+    return document.body.classList.toggle(
+      matchMedia("(max-width:820px)").matches ? "open" : "closed",
+    );
+  if (a === "stop" || (a === "send" && working === "ask")) {
+    if ($("#running")) $("#running").textContent = "Stopping…";
+    return api("stop");
+  }
+  if (working === "install") return;
+  if (working) throw Error("Wait for this task to finish or press Stop.");
+  if (a === "close") return close();
+  if (a === "new" || a === "open") return openChat(id);
+  if (a === "send") return ask();
+  if (a === "sample") {
+    promptBox.value = samples[id];
+    resize();
+    return promptBox.focus();
+  }
+  if (a === "model" || a === "recheck") {
+    await models();
+    return setup();
+  }
+  if (a === "settings") return preferences();
+  if (a === "memory") return memory();
+  if (a === "bench") {
+    await models();
+    return benchmark();
+  }
+  if (a === "run" || a === "pull")
+    return task(a === "run" ? "benchmark" : "pull");
+  if (a === "search") {
+    show(
+      "Search chats",
+      '<input id="search" placeholder="Search titles and messages" aria-label="Search"><div id="found">' +
+        historyHTML(state.chats) +
+        "</div>",
+    );
+    $("#search").focus();
+    return;
+  }
+  if (a === "edit") {
+    const c = state.chats.find((x) => x.id === id);
+    return show(
+      "Chat options",
+      '<label>Title<input id="title" maxlength="80" value="' +
+        esc(c?.title || "") +
+        '"></label><div class="row">' +
+        btn("confirmDelete", "Delete chat", "trash-2", "danger", id) +
+        btn("rename", "Save title", "check", "primary", id) +
+        "</div>",
+    );
+  }
+  if (a === "confirmDelete")
+    return show(
+      "Delete this chat?",
+      '<p>This removes all messages and feedback for this chat. You cannot undo it.</p><div class="row">' +
+        btn("close", "Cancel") +
+        btn("delete", "Delete chat", "trash-2", "danger", id) +
+        "</div>",
+    );
+  if (a === "delete" || a === "rename") {
+    await api(a, { id, title: $("#title")?.value });
+    await refresh();
+    close();
+    if (a === "delete" && id === chat) return openChat(0);
+    return;
+  }
+  if (a === "copy")
+    return navigator.clipboard
+      .writeText(turns.find((t) => t.id === id).answer)
+      .then(() => notify("Copied"));
+  if (a === "retry") {
+    promptBox.value = turns.find((t) => t.id === id).question;
+    return ask();
+  }
+  if (a === "brief" || a === "detail" || a === "clearOne") {
+    const style =
+      a === "clearOne" || turns.find((t) => t.id === id)?.style === a
+        ? null
+        : a;
+    await api("feedback", { id, style });
+    await refresh();
+    const t = turns.find((t) => t.id === id);
+    if (t) t.style = style;
+    transcript.innerHTML = turns.map(renderTurn).join("");
+    if (a === "clearOne") return memory();
+    return notify(
+      style ? "Preference learned for similar questions" : "Preference removed",
+    );
+  }
+  if (a === "editNote")
+    return show(
+      id ? "Edit memory" : "Add a memory",
+      '<label>What should ORBIT remember?<textarea id="note" rows="4" maxlength="250" placeholder="I prefer examples in Python.">' +
+        esc(state.notes.find((n) => n.id === id)?.body) +
+        "</textarea></label>" +
+        btn("note", "Save memory", "check", "primary", id),
+    );
+  if (a === "reset")
+    return show(
+      "Clear response preferences?",
+      "<p>Keep all chats and notes. Remove all training labels.</p>" +
+        btn("confirmReset", "Clear all feedback", "trash-2", "danger"),
+    );
+  if (["note", "forget", "confirmReset"].includes(a)) {
+    await api(a === "confirmReset" ? "reset" : a, {
+      id,
+      note: $("#note")?.value,
+    });
+    if (a === "confirmReset") {
+      turns.forEach((t) => (t.style = null));
+      transcript.innerHTML = turns.map(renderTurn).join("");
+    }
+    await refresh();
+    return memory();
+  }
+  if (a === "updates") return updatesPage();
+  if (a === "saveKey") {
+    await api("channel", { key: $("#pub").value });
+    await refresh();
+    update = null;
+    return updatesPage("Verification setting saved.");
+  }
+  if (a === "check") return check();
+  if (a === "install") {
+    busy("install");
+    show(
+      "Updating ORBIT",
+      "<p>Downloading and verifying the update. ORBIT will reopen automatically.</p>",
+    );
+    try {
+      await api("install", { version: update.version });
+      show("Restarting", "<p>You can close this window.</p>");
+      setTimeout(() => window.close(), 650);
+    } catch (e) {
+      busy("");
+      throw e;
+    }
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) action(b.dataset.act, Number(b.dataset.id) || 0).catch(issue);
+});
+dialog.addEventListener("cancel", (e) => {
+  if (working) e.preventDefault();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key.toLowerCase() === "k" && !dialog.open) {
+    e.preventDefault();
+    action("new", 0).catch(issue);
+  }
+  if (
+    e.key === "Enter" &&
+    !e.shiftKey &&
+    !e.isComposing &&
+    e.target === promptBox
+  ) {
+    e.preventDefault();
+    action("send").catch(issue);
+  }
+});
+promptBox.addEventListener("input", resize);
+panel.addEventListener("input", async (e) => {
+  if (e.target.id === "search") {
+    const n = ++queryN;
+    try {
+      const { chats } = await api("state", { search: e.target.value });
+      if (n === queryN && $("#found"))
+        $("#found").innerHTML =
+          historyHTML(chats) || "<p>No matching chats</p>";
+    } catch (err) {
+      issue(err);
+    }
+  }
+});
+panel.addEventListener("change", async (e) => {
+  const t = e.target;
+  try {
+    if (t.id === "model") {
+      const bench = $("h2").textContent === "Benchmarks";
+      await settings({ model: t.value });
+      if (bench) benchmark();
+      else setup();
+    } else if (t.type === "checkbox") {
+      await settings({ [t.id]: t.checked });
+      transcript.innerHTML = turns.map(renderTurn).join("");
+    }
+  } catch (err) {
+    issue(err);
+  }
+});
+async function init() {
+  await refresh();
+  await models();
+  if (state.config.auto === "1") check(false);
+  setInterval(
+    () => api("heartbeat").catch(() => notify("Reopen ORBIT to reconnect.")),
+    30000,
+  );
+}
+init().catch(issue);

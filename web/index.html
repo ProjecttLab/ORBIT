@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ORBIT</title>
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="orb.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <aside id="rail">
+      <div class="brand">
+        <img src="logo.svg" alt="" />ORBIT<button
+          data-act="collapse"
+          title="Close sidebar"
+          data-icon="panel-left"
+        ></button>
+      </div>
+      <button class="new" data-act="new">
+        <i data-icon="plus"></i>New chat<kbd>Ctrl K</kbd>
+      </button>
+      <nav>
+        <button data-act="search">
+          <i data-icon="search"></i>Search chats
+        </button>
+        <button data-act="memory">
+          <i data-icon="brain-circuit"></i>Memory
+        </button>
+        <button data-act="bench"><i data-icon="gauge"></i>Benchmarks</button>
+      </nav>
+      <section id="past">
+        <div class="label">Recent chats</div>
+        <div id="history"></div>
+      </section>
+      <footer>
+        <button data-act="updates">
+          <i data-icon="circle-arrow-down"></i>Updates<span id="version"></span>
+        </button>
+        <button data-act="settings">
+          <i data-icon="settings"></i>Settings
+        </button>
+        <div class="profile">
+          <div class="avatar">A</div>
+          <div>
+            Aman
+            <div class="sub">Personal workspace</div>
+          </div>
+          <i data-icon="lock-keyhole"></i>
+        </div>
+      </footer>
+    </aside>
+    <button id="scrim" data-act="collapse" aria-label="Close sidebar"></button>
+    <main>
+      <header>
+        <button
+          id="expand"
+          data-act="collapse"
+          title="Show sidebar"
+          data-icon="panel-left"
+        ></button>
+        <button class="picker" data-act="model">
+          <i data-icon="cpu"></i><strong id="modelName">Qwen3</strong
+          ><i data-icon="chevron-down"></i>
+        </button>
+        <button id="connection" data-act="model">
+          <span class="dot"></span><span id="status">Checking Ollama</span>
+        </button>
+      </header>
+      <div id="surface">
+        <div id="welcome">
+          <canvas
+            id="orb"
+            width="1600"
+            height="480"
+            aria-hidden="true"
+          ></canvas>
+          <h1>Hello, <span>Aman</span></h1>
+          <p>What would you like to work on?</p>
+        </div>
+        <div id="transcript" hidden></div>
+        <div id="entry">
+          <div class="composer">
+            <textarea
+              id="prompt"
+              placeholder="Ask ORBIT anything..."
+              aria-label="Message ORBIT"
+              maxlength="4000"
+              rows="2"
+            ></textarea>
+            <div class="tools">
+              <button data-act="memory" title="Personal memory">
+                <i data-icon="brain-circuit"></i>Memory<span
+                  id="memoryCount"
+                ></span>
+              </button>
+              <span id="length"></span
+              ><button
+                id="send"
+                data-act="send"
+                title="Send message"
+                data-icon="arrow-up"
+              ></button>
+            </div>
+          </div>
+          <div id="quick">
+            <button data-act="sample" data-id="0">
+              <i data-icon="code-xml"></i>Write code
+            </button>
+            <button data-act="sample" data-id="1">
+              <i data-icon="book-open"></i>Explain a concept
+            </button>
+            <button data-act="sample" data-id="2">
+              <i data-icon="graduation-cap"></i>Prep for placements
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="privacy">
+        <i data-icon="shield-check"></i>Chats stay on this device
+      </div>
+    </main>
+    <dialog>
+      <div class="heading">
+        <h2></h2>
+        <button data-act="close" title="Close" data-icon="x"></button>
+      </div>
+      <div id="panel"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
