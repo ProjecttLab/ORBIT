@@ -1,0 +1,52 @@
+name: Build and release ORBIT
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [VERSION]
+permissions:
+  contents: write
+concurrency:
+  group: orbit-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      ORBIT_PUBLIC_KEY: ${{ vars.ORBIT_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check version and test
+        run: |
+          python -c "import updates; updates.version(open('VERSION').read().strip())"
+          if ($LASTEXITCODE) { exit 1 }
+          python -m unittest discover -s tests -v
+      - name: Bundle Windows x64
+        run: python tools/build.py
+      - name: Start packaged runtime and test SQLite
+        run: |
+          $p = Start-Process .\dist\ORBIT.exe -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Packaged ORBIT failed to start' }
+      - name: Sign if configured
+        if: env.ORBIT_PUBLIC_KEY != ''
+        env:
+          ORBIT_SIGNING_SEED: ${{ secrets.ORBIT_SIGNING_SEED }}
+        run: go run ./cmd/keys sign dist/ORBIT.exe
+      - name: Publish a new stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $files = @('dist/ORBIT.exe','dist/SHA256SUMS.txt')
+          if ($env:ORBIT_PUBLIC_KEY) { $files += 'dist/ORBIT.exe.sig' }
+          gh release create "v$version" @files --title "ORBIT v$version" --notes-file RELEASE.md --target $env:GITHUB_SHA
