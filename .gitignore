@@ -1,0 +1,12 @@
+*.sqlite*
+*.db
+*.pem
+*.key
+*.exe
+*.zip
+*.sig
+__pycache__/
+.venv/
+dist/
+.env*
+*.log
