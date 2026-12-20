@@ -63,13 +63,13 @@ def windows_shell(out):
             "/target:winexe",
             "/platform:x64",
             "/optimize+",
-            "/win32icon:windows/orbit.ico",
-            "/win32manifest:windows/desktop.manifest",
-            "/out:dist/ORBIT.Desktop.exe",
+            "/win32icon:" + str(ROOT / "windows" / "orbit.ico"),
+            "/win32manifest:" + str(ROOT / "windows" / "desktop.manifest"),
+            "/out:" + str(out / "ORBIT.Desktop.exe"),
             "/r:System.Windows.Forms.dll",
             "/r:System.Drawing.dll",
-            *["/r:dist/" + name for name in deps],
-            "windows/Desktop.cs",
+            *["/r:" + str(out / name) for name in deps],
+            str(ROOT / "windows" / "Desktop.cs"),
         ],
         check=True,
     )
@@ -145,7 +145,12 @@ def build():
         if not installer:
             raise SystemExit("Install Inno Setup 6 before building.")
     subprocess.run(
-        [str(installer), "/Qp", f"/DOrbitVersion={version}", "windows/setup.iss"],
+        [
+            str(installer),
+            "/Qp",
+            f"/DOrbitVersion={version}",
+            str(ROOT / "windows" / "setup.iss"),
+        ],
         check=True,
     )
     sums = []

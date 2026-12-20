@@ -522,7 +522,7 @@ function renderActivity() {
       (jobs.length > 1 ? " +" + (jobs.length - 1) : "");
     $("#progressTitle").textContent = title;
   }
-  if ($("#tasks")) {
+  if (dialog.open && $("#tasks")) {
     const ids = jobs.map((j) => j.id).join();
     if ($("#tasks").dataset.ids !== ids) taskPage();
     else
@@ -586,7 +586,7 @@ async function syncJobs() {
             : tool.kind === "pull"
               ? "Model downloaded"
               : "Benchmark saved");
-        if ($("#tasks") && !jobs.length) {
+        if (dialog.open && $("#tasks") && !jobs.length) {
           if (tool.kind === "pull") setup();
           else benchmark();
           if (tool.error) issue(Error(end));
@@ -637,11 +637,11 @@ async function check(manual = true) {
   try {
     update = await api("check");
     renderStatus();
-    if (manual && $("#updateStatus")) updatesPage();
+    if (manual && dialog.open && $("#updateStatus")) updatesPage();
   } catch (e) {
     update = null;
     renderStatus();
-    if (manual && $("#updateStatus")) updatesPage(e.message);
+    if (manual && dialog.open && $("#updateStatus")) updatesPage(e.message);
   }
 }
 async function action(a, id) {
