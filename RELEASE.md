@@ -1,11 +1,10 @@
-Install ORBIT on Windows 10 or 11 x64
+ORBIT v0.3.0 · Study
 
-1. Close your old ORBIT window. Download and run ORBIT-Setup.exe from Assets.
-2. Follow the Windows setup wizard. Keep Create a desktop shortcut selected if desired.
-3. Click Finish. Press the Windows key and type ORBIT.
+Try “I want to learn Python in 30 days, 45 minutes a day” in Auto, or open Study to choose your level and schedule.
 
-If Start search takes time to refresh, press Win + R, type ORBIT and press Enter. Run Setup again to restore a missing shortcut. Setup preserves existing chats, settings and Ollama models.
+• Python, DSA and SQL beginner roadmaps work offline without Ollama. They include 23 lessons with tested examples, practice tasks and hidden answers.
+• Mark steps complete and reopen a saved roadmap from Study. Progress stays on this device. Deleting a chat removes its roadmaps.
+• Use Teach me, Quiz me or Deep study for extra reasoning with your local Qwen3 model. Quick skips extra thinking. Stop and Esc still work during generation.
+• Other topics and levels use Ollama. AI plans and explanations can take time and contain errors. Check important details against your course material.
 
-Older portable copies that receive ORBIT.exe through Updates will also open Setup. Complete the wizard once, then use the Start menu.
-
-These files are unsigned. Windows may display an unknown publisher warning. Verify the installer against SHA256SUMS.txt.
+On Windows 10 or 11 x64, choose Download and restart in Updates. For manual installation close ORBIT, sign into GitHub, and run ORBIT-Setup.exe. Setup preserves your chats, settings and models. The installer is unsigned. Compare its SHA-256 hash with SHA256SUMS.txt.

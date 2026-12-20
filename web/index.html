@@ -7,6 +7,7 @@
     <link rel="icon" href="logo.svg" />
     <link rel="stylesheet" href="style.css" />
     <script src="orb.js" defer></script>
+    <script src="study.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -22,6 +23,9 @@
         <i data-icon="plus"></i>New chat<kbd>Ctrl K</kbd>
       </button>
       <nav>
+        <button data-act="study">
+          <i data-icon="graduation-cap"></i>Study
+        </button>
         <button data-act="search">
           <i data-icon="search"></i>Search chats
         </button>
@@ -93,6 +97,15 @@
               rows="2"
             ></textarea>
             <div class="tools">
+              <select
+                id="depth"
+                aria-label="Answer mode"
+                title="Auto recognizes learning goals. Deep study gives the model extra reasoning time. Quick skips extra reasoning."
+              >
+                <option value="auto">Auto</option>
+                <option value="deep">Deep study</option>
+                <option value="quick">Quick</option>
+              </select>
               <button data-act="memory" title="Personal memory">
                 <i data-icon="brain-circuit"></i>Memory<span
                   id="memoryCount"
@@ -115,8 +128,8 @@
             </div>
           </div>
           <div id="quick">
-            <button data-act="sample" data-id="0">
-              <i data-icon="code-xml"></i>Write code
+            <button data-act="study">
+              <i data-icon="layers"></i>Build a roadmap
             </button>
             <button data-act="sample" data-id="1">
               <i data-icon="book-open"></i>Explain a concept

@@ -1,18 +1,20 @@
 """Optional browser QA. Install Playwright and Chromium first, then run python tests/ui_check.py."""
 
+import http.server
 import os
 import sys
 import tempfile
 import threading
 import time
-import http.server
 from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app import Handler, Orbit
-import brain
 from test_jobs import Stall
+
+import brain
+from app import Handler, Orbit
 
 
 class FakeOllama(Stall):
@@ -40,7 +42,7 @@ def run(real=False):
         httpd.host = "127.0.0.1:" + str(httpd.server_port)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-        page = browser.new_page(viewport=dict(width=1250, height=800))
+        page = browser.new_page(viewport={"width": 1250, "height": 800})
         page.set_default_timeout(10000)
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
@@ -63,8 +65,55 @@ def run(real=False):
             click("delete")
             history_item(title).wait_for(state="hidden")
 
+        def study_checks():
+            start = time.monotonic()
+            send("I want to learn Python in 30 days, 25 minutes a day")
+            page.wait_for_selector(".roadmap")
+            print(
+                "Guided roadmap through UI",
+                round(time.monotonic() - start, 3),
+                "s",
+                flush=True,
+            )
+            assert page.locator(".unit").count() == 10
+            assert "30 days · 25 min/day" in page.inner_text(".schedule")
+            if os.getenv("STUDY_SCREENSHOT"):
+                page.screenshot(path=os.environ["STUDY_SCREENSHOT"])
+            page.click(".unit[open] .check summary")
+            page.wait_for_selector(".unit[open] .check p:visible")
+            page.click('.unit[open] [data-study="mark"]')
+            page.wait_for_selector(".count:has-text('1 of 10')")
+            page.reload()
+            page.wait_for_selector(".connected")
+            click("study")
+            page.click("[data-resume]")
+            page.wait_for_selector(".count:has-text('1 of 10')")
+            assert page.locator(".unit[open]").get_attribute("data-unit") == "1"
+            click("study")
+            page.click('[data-topic="SQL"]')
+            page.fill("#days", "12")
+            page.fill("#minutes", "40")
+            page.click("#builder .primary")
+            page.wait_for_selector(".goal h3:has-text('SQL')")
+            assert "12 days · 40 min/day" in page.inner_text(".schedule")
+            assert page.locator(".unit").count() == 6
+            page.click('.unit[open] [data-study="quiz"]')
+            page.wait_for_selector(".live")
+            page.wait_for_selector(".bubble:has-text('Quiz me')")
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".notice:has-text('Stopped')")
+            remove("12-day")
+            remove("learn Python")
+            assert not app.store.plans()
+            page.wait_for_selector("#welcome")
+            if not real:
+                fake.waiting.clear()
+                fake.closed.clear()
+
         try:
             page.wait_for_selector(".connected")
+            if not real:
+                study_checks()
             start = time.monotonic()
             send("hello")
             page.wait_for_selector(".reply:has-text('Hello, Aman')")

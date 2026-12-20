@@ -13,9 +13,19 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = "3.14.6"
 SHA = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 URL = f"https://www.python.org/ftp/python/{PY}/python-{PY}-embed-amd64.zip"
-APP = ["app.py", "jobs.py", "brain.py", "store.py", "updates.py", "VERSION"]
+APP = [
+    "app.py",
+    "jobs.py",
+    "brain.py",
+    "store.py",
+    "updates.py",
+    "study.py",
+    "lessons.py",
+    "VERSION",
+]
 ASSETS = [
     "app.js",
+    "study.js",
     "style.css",
     "index.html",
     "icons.svg",

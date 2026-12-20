@@ -823,3 +823,276 @@ details > *:not(summary) {
     display: none;
   }
 }
+
+#depth {
+  width: auto;
+  font-size: 13px;
+  color: #c2d6ff;
+  background: #242d40;
+  border: 0;
+  padding: 7px 8px;
+  margin-right: 10px;
+}
+#builder,
+.saved {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+#builder .primary {
+  min-height: 42px;
+}
+.presets {
+  display: flex;
+  gap: 7px;
+  margin-top: -5px;
+}
+.presets button {
+  font-size: 12px;
+  padding: 4px 12px;
+  min-height: 29px;
+  border-radius: 20px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1.5fr 0.75fr 1fr;
+  gap: 10px;
+}
+.choices label {
+  min-width: 0;
+}
+.saved {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 8px;
+}
+.saved button {
+  text-align: left;
+  padding: 11px 14px;
+}
+.saved button span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.saved small {
+  display: block;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.saved span:nth-child(2) {
+  color: #adcbff;
+  font-size: 13px;
+}
+.section-title {
+  font-size: 17px;
+  color: white;
+}
+.reply :not(pre) > code {
+  font-size: 0.9em;
+  color: #b2d5ff;
+  background: #1c2432;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.roadmap {
+  display: grid;
+  gap: 9px;
+  white-space: normal;
+  font-size: 14.5px;
+  scroll-margin-top: 14px;
+}
+.plan-head,
+.unit {
+  background: #13161f;
+  border: 1px solid #292f3c;
+  border-radius: 16px;
+  min-width: 0;
+}
+.plan-head {
+  padding: 17px 22px;
+  background: linear-gradient(120deg, #1f304f, #141b2c);
+  border-color: #2c446c;
+  display: grid;
+  gap: 4px;
+}
+.goal,
+.routine,
+.lesson-actions,
+.unit > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.goal {
+  justify-content: space-between;
+}
+.goal h3 {
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.3;
+  color: white;
+}
+.count,
+.schedule,
+.routine,
+.plan-head a,
+.lesson-actions button {
+  font-size: 13px;
+  color: #bdceec;
+}
+.count {
+  white-space: nowrap;
+}
+.roadmap progress {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  height: 6px;
+  accent-color: #7fa6ff;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+}
+.roadmap progress::-webkit-progress-bar {
+  background: #ffffff20;
+}
+.roadmap progress::-webkit-progress-value {
+  background: #7fa6ff;
+  border-radius: 8px;
+}
+.plan-head a {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  gap: 4px;
+  color: #9dc3ff;
+  text-decoration: none;
+}
+.plan-head a:hover {
+  text-decoration: underline;
+}
+.plan-head svg,
+.lesson-actions svg {
+  width: 16px;
+  height: 16px;
+}
+.unit > summary {
+  padding: 12px 18px;
+  gap: 14px;
+  list-style: none;
+  color: #e2e9fa;
+  font-weight: 550;
+}
+.unit > summary small {
+  display: block;
+  font-size: 12px;
+  color: #98abd1;
+  font-weight: 400;
+}
+.unit > summary:hover {
+  color: white;
+}
+.unit > summary > svg {
+  margin-left: auto;
+  color: #91a4c2;
+}
+.unit[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.unit[open] {
+  border-color: #3a4e72;
+}
+.number {
+  flex: none;
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #222d45;
+  color: #a9c5ff;
+}
+.number:has(svg) {
+  background: #143b35;
+  color: #70debb;
+}
+.unit > .lesson {
+  margin: 0;
+  padding: 4px 20px 18px;
+  display: grid;
+  gap: 8px;
+}
+.lesson p,
+.lesson pre,
+.lesson h4 {
+  margin: 0;
+}
+.lesson pre {
+  min-width: 0;
+  background: #0d1017;
+  margin: 4px 0;
+  border-radius: 10px;
+  line-height: 1.6;
+  color: #bbd8ff;
+}
+.lesson samp {
+  display: block;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  margin-top: 9px;
+  color: #94dfc8;
+}
+.lesson samp:before {
+  content: "Output  ";
+  color: #a2acbd;
+}
+.lesson h4 {
+  color: #b0c9ff;
+  font-weight: 600;
+  font-size: 14px;
+}
+.check {
+  padding: 12px 15px;
+  background: #1c2230;
+  border-radius: 10px;
+  margin-top: 5px;
+}
+.check summary {
+  font-size: 13px;
+  color: #a5c5ff;
+  font-weight: 500;
+}
+.check details {
+  margin-top: 5px;
+}
+.check p {
+  padding-top: 7px;
+}
+.lesson-actions {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lesson-actions button {
+  gap: 6px;
+}
+.lesson-actions .secondary {
+  margin-left: auto;
+}
+@media (max-width: 510px) {
+  .tools [data-act="memory"] {
+    display: none;
+  }
+  .choices {
+    grid-template-columns: 1fr 1fr;
+  }
+  .choices label:first-child {
+    grid-column: 1/-1;
+  }
+  .plan-head,
+  .unit > .lesson {
+    padding: 14px;
+  }
+  .lesson-actions .secondary {
+    width: 100%;
+  }
+}

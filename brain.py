@@ -48,7 +48,9 @@ class Cancellation:
 
 def greeting(message):
     # Only exact greetings bypass inference. Keep all substantive prompts intact.
-    if re.fullmatch(r"(hi|hello|hey|namaste)(?:[ ,]+orbit)?[!?. ]*", message, re.I):
+    if re.fullmatch(
+        r"(hi|hello|hey|namaste)(?:[ ,]+orbit)?[!?. ]*", message, re.IGNORECASE
+    ):
         return "Hello, Aman! What would you like to work on?"
     return None
 
@@ -95,33 +97,59 @@ def installed():
         return None
 
 
-def stream(model, messages, emit, stop, bench=False):
+THINK_SECONDS = 90
+
+
+def stream(
+    model, messages, emit, stop, bench=False, *, deep=False, schema=None, phase=None
+):
     if model not in MODELS:
         raise ValueError("Choose a supported model.")
     start, first = time.monotonic(), None
     opts = {
         "num_ctx": 4096,
-        "num_predict": 128 if bench else 1024,
-        "temperature": 0 if bench else 0.5,
+        "num_predict": 128 if bench else 2048 if deep or schema else 1024,
+        "temperature": 0 if bench else 0.2 if schema else 0.5,
     }
-    data = dict(
-        model=model,
-        messages=messages,
-        stream=True,
-        think=False,
-        keep_alive="5m",
-        options=opts,
-    )
+    data = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "think": deep,
+        "keep_alive": "5m",
+        "options": opts,
+    }
+    if schema:
+        data["format"] = schema
+    thinking = 0
     with request("chat", data, stop) as r:
         for line in r:
             if stop.is_set():
                 return None
-            if first is None and time.monotonic() - start > STALL_SECONDS:
-                raise TimeoutError()
             item = json.loads(line)
             if item.get("error"):
                 raise ValueError("Ollama stopped generating. Try the smaller model.")
-            text = item.get("message", {}).get("content", "")
+            message = item.get("message", {})
+            text = message.get("content", "")
+            # Ollama sends private thinking separately. Count progress only.
+            if deep and first is None and not text:
+                if message.get("thinking"):
+                    thinking += 1
+                    if thinking == 1 and phase:
+                        phase("Working through your question")
+                if (
+                    item.get("done")
+                    or thinking >= 900
+                    or time.monotonic() - start > THINK_SECONDS
+                ):
+                    break
+            if (
+                not thinking
+                and first is None
+                and not text
+                and time.monotonic() - start > STALL_SECONDS
+            ):
+                raise TimeoutError()
             if text:
                 if first is None:
                     first = time.monotonic()
@@ -131,20 +159,25 @@ def stream(model, messages, emit, stop, bench=False):
                     raise ValueError("The model returned an empty reply.")
                 count = item.get("eval_count", 0)
                 seconds = item.get("eval_duration", 0) / 1e9
-                return dict(
-                    first=round(first - start, 2),
-                    elapsed=round(time.monotonic() - start, 2),
-                    tokens=count,
-                    speed=round(count / seconds, 1) if seconds else None,
-                    truncated=item.get("done_reason") == "length",
-                )
+                return {
+                    "first": round(first - start, 2),
+                    "elapsed": round(time.monotonic() - start, 2),
+                    "tokens": count,
+                    "speed": round(count / seconds, 1) if seconds else None,
+                    "truncated": item.get("done_reason") == "length",
+                }
+    if deep and first is None and not stop.is_set():
+        # Release the previous connection before retrying on low-end hardware.
+        if phase:
+            phase("Reasoning limit reached · answering directly")
+        return stream(model, messages, emit, stop)
     raise ValueError("Ollama disconnected before finishing. Try again.")
 
 
 def pull(model, send, stop):
     if model not in MODELS:
         raise ValueError("Unknown model.")
-    with request("pull", dict(model=model, stream=True), stop) as r:
+    with request("pull", {"model": model, "stream": True}, stop) as r:
         for line in r:
             if stop.is_set():
                 return

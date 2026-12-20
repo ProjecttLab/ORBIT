@@ -1,5 +1,13 @@
 # Development report and acceptance checks
 
+## v0.3.0 · Study
+
+- The Study form creates a roadmap in a new chat. Auto recognizes common learning goals, Deep study enables extended reasoning for tutoring, and Quick skips extra reasoning. SQLite stores progress with each roadmap.
+- The test suite runs all 10 Python, 7 DSA and 6 SQL worked examples against their expected outputs. It tests schedule parsing, bad input, restart and deletion, hidden reasoning, direct fallback, malformed model output and cancellation during a generated plan. The app never executes example code.
+- Chromium acceptance checks cover a 30-day Python plan, revealing an answer, saving the first step, reloading, resuming at step two, creating a 12-day SQL plan, stopping a quiz and deleting both chats. The guided plan appeared in under a second on two test runs. The Windows build also checks a greeting, ten Python steps and a progress change in the installed window.
+- On a Linux CPU test instance, Qwen3 1.7B correctly explained range(2, 8, 2) with 2, 4, 6 and an excluded upper bound. First visible text took about 38 seconds and the answer finished in about 142 seconds. A revised two-stage networking plan took about 48 seconds. The first draft repeated questions as answers. New checks reject simple repetitions and hide text after a self-check question mark.
+- Still to validate on the ASUS laptop are speed, power use and memory with both local models. Try a full lesson, compare Quick and Deep study, check the worked answer yourself, and confirm that Stop and reopening a saved plan work while offline. Model answers are not independently fact-checked.
+
 ## v0.2.1 · Windows installation and discovery
 
 - First launch from a download or a previously portable update now opens Setup. The installed copy starts the assistant directly. Setup shows a welcome screen, registers a Start shortcut, desktop shortcut when selected, Windows Run command and per-user uninstall entry.
@@ -35,8 +43,8 @@ Implemented local Ollama streaming, saved chats, text search, renaming, deletion
 
 ## Candidate roadmap
 
-- 0.2.x · Refine performance, project folders and chat summaries.
-- 0.3 · Local text and PDF retrieval with page references.
+- 0.3.x · Refine study quality and performance, project folders and chat summaries.
+- Future · Local text and PDF retrieval with page references.
 - 0.4 · Opt-in live research with sources and a calculator.
 - 0.5 · Voice and approved Windows shortcuts.
 - 1.0 · Reliability, migration and privacy review after sustained testing.

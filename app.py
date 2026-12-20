@@ -26,6 +26,7 @@ HOME = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/share") / "ORBIT"
 WEB = {
     "index.html": "text/html",
     "app.js": "text/javascript",
+    "study.js": "text/javascript",
     "style.css": "text/css",
     "orb.js": "text/javascript",
     "logo.svg": "image/svg+xml",
@@ -67,17 +68,19 @@ class Orbit:
         if op == "models":
             return {"installed": brain.installed()}
         if op == "chat":
-            with s.db() as db:
-                return [
-                    dict(t)
-                    for t in db.execute(
-                        "SELECT * FROM turns WHERE chat=? ORDER BY id", (idx,)
-                    )
-                ]
+            return s.turns(idx)
+        if op == "roadmaps":
+            return s.plans()
+        if op == "study-progress":
+            return s.mark(idx, data.get("index"), data.get("completed"))
         if op == "start":
             kind = data["kind"]
             return self.jobs.start(
-                kind, idx, field(data, "message", 4000) if kind == "ask" else ""
+                kind,
+                idx,
+                field(data, "message", 4000) if kind == "ask" else "",
+                data.get("mode", "auto"),
+                data.get("plan"),
             )
         if op == "stop":
             return self.jobs.stop(idx)
@@ -207,7 +210,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             send(value=app.action(op, data))
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - never expose tracebacks to the UI
             send(error=error_message(e))
 
 

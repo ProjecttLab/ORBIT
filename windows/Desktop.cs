@@ -67,7 +67,10 @@ sealed class OrbitWindow : Form {
             };
             core.NewWindowRequested += (s,e) => {
                 e.Handled = true;
-                if (e.Uri=="https://ollama.com/download/windows" || e.Uri=="https://cli.github.com/")
+                if (e.Uri=="https://ollama.com/download/windows" || e.Uri=="https://cli.github.com/" ||
+                    e.Uri=="https://docs.python.org/3/tutorial/" ||
+                    e.Uri=="https://opendatastructures.org/ods-python/" ||
+                    e.Uri=="https://www.sqlite.org/lang_select.html")
                     Process.Start(new ProcessStartInfo(e.Uri){UseShellExecute=true});
             };
             core.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
@@ -83,11 +86,22 @@ sealed class OrbitWindow : Form {
                 }
                 if (value=="ready") {
                     if (test) {
-                        stage="Testing greeting";
+                        stage="Testing greeting, offline Python roadmap and progress";
                         core.ExecuteScriptAsync(@"(() => {document.querySelector('#prompt').value='hello';
                         document.querySelector('#send').click();
-                        const poll=setInterval(()=>{if(document.querySelector('.reply')?.textContent.includes('Hello, Aman')){
-                          clearInterval(poll); window.chrome.webview.postMessage('tested')}},100);})();");
+                        let phase=0;
+                        const poll=setInterval(()=>{
+                          if(phase===0 && !submitting && document.querySelector('.reply')?.textContent.includes('Hello, Aman')){
+                            phase=1;
+                            document.querySelector('#prompt').value='I want to learn Python';
+                            document.querySelector('#send').click();
+                          } else if(phase===1 && !submitting && document.querySelectorAll('.unit').length===10){
+                            phase=2;
+                            document.querySelector('.unit[open] [data-study=mark]').click();
+                          } else if(phase===2 && document.querySelector('.roadmap progress')?.value===1){
+                            clearInterval(poll); window.chrome.webview.postMessage('tested');
+                          }
+                        },100);})();");
                     } else {
                         timeout.Stop();
                         result=0;

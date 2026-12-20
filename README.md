@@ -2,7 +2,7 @@
 
 **[Download the Windows installer](https://github.com/ProjecttLab/ORBIT/releases/latest/download/ORBIT-Setup.exe)** · [Releases](https://github.com/ProjecttLab/ORBIT/releases/latest)
 
-A local personal chatbot with streaming replies, searchable chats, memory, response-style learning and a built-in model benchmark. This release focuses on Windows installation and responsive chat controls. Windows control, speech, file analysis and live research are future work.
+A local personal chatbot with streaming replies, searchable chats, memory, response-style learning and a built-in model benchmark. Study adds interactive roadmaps and a local tutor. Windows control, speech, file analysis and live research are future work.
 
 ![ORBIT Brain chat window](docs/orbit.png)
 
@@ -23,9 +23,21 @@ If Start search has not updated yet, press **Win + R**, type `shell:Programs`, a
 
 A portable copy from v0.1.0 or v0.2.0 may only exist in Downloads. Starting in v0.2.1, the compatibility download named **ORBIT.exe** opens the same setup wizard when launched outside the registered install location. Complete Setup once. Start the installed copy from Start thereafter. The installer and any old standalone download can be removed from Downloads after checking the Start shortcut. Leave the copy in the installation folder in place.
 
+## Study
+
+In **Auto**, ask “I want to learn Python in 30 days, 45 minutes a day.” To set your own options, open **Study** and choose a topic, level, days and minutes per day. The defaults are Beginner, 28 days and 45 minutes a day. You can choose 1–365 days and 5–480 minutes. For short plans several steps may fall on one day. The daily split between learning, practice and review is a suggestion.
+
+![ORBIT showing a Python roadmap](docs/study.png)
+
+- **Beginner Python, DSA and SQL** open immediately from local lessons. Read the example, predict the output, do the exercise and try the self-check before clicking **Show answer**. Python ends with a study tracker. DSA uses Python examples for placement practice. SQL uses SQLite. Reading links open in your browser only when clicked. ORBIT displays code as text. You need your own interpreter or database to run it.
+- **Mark complete** saves a step. Go back to **Study → Your roadmaps** to continue. Click a completed step and **Undo completion** to revisit it. Deleting a chat also deletes its roadmaps and progress.
+- **Teach me** and **Quiz me** use local Ollama. **Auto** recognizes common English learning goals and study questions. Choose **Deep study** for a detailed explanation on demand or **Quick** for normal chat without extended reasoning. **Simplify** asks for an easier example. If ORBIT misreads your topic or schedule, use the Study form.
+- **Other topics and levels** use local Qwen3 to draft two to six stages. ORBIT checks the structure and rejects missing fields, repeated titles and some repeated answers. These checks cannot establish factual accuracy. Check important facts with a textbook or official documentation. ORBIT does not browse the web or train the model on these sessions.
+- Deep study can take minutes. ORBIT skips private reasoning text and streams the answer. If reasoning reaches 900 thinking chunks or about 90 seconds before any answer, ORBIT retries once in direct mode. This limit applies to reasoning only. Use **Stop** or **Esc** to cancel.
+
 ## Chat controls
 
-- An exact greeting such as “hello”, “hi”, “hey ORBIT” or “namaste” gets a labeled local quick reply without loading Qwen. Other questions go to Ollama. Ollama may take time to load the model after an idle period.
+- An exact greeting such as “hello”, “hi”, “hey ORBIT” or “namaste” gets a labeled local quick reply without loading Qwen. Guided beginner plans also work without a model. Other questions go to Ollama. Ollama may take time to load the model after an idle period.
 - Click **Stop** or press **Esc** in the chat to cancel a reply, including before the first word. Partial text stays visible and is excluded from future context. To replace a running request, type a new one and click **Send instead**.
 - Open another chat, search, edit memories or change settings while a reply is running. Drafts stay in memory as you switch. The status at the top opens **Active tasks**. It lets you stop a background reply, queued question, benchmark or download. ORBIT runs one Ollama task at a time to conserve memory.
 - To delete a chat, click **… → Delete chat → Delete chat**. Deleting the active chat cancels its request. Other chats continue. Deleting chats does not erase separate memory notes. There are no file attachments in this version.
@@ -33,7 +45,7 @@ A portable copy from v0.1.0 or v0.2.0 may only exist in Downloads. Starting in v
 
 ## What learns from you
 
-* Each question uses recent completed messages from this chat, up to 8 exchanges and a character budget. Large messages can exhaust the model context. The prompt is capped at 4,000 typed characters and output at 1,024 generated tokens.
+* Chat answers use recent completed messages from this chat, up to 8 exchanges and a character budget. Large messages can exhaust the model context. The prompt is capped at 4,000 typed characters and generation at 1,024 tokens for ordinary chat or 2,048 for deep answers and generated plans. Reasoning counts toward this limit. Roadmap history uses a short outline to save context. Custom plans use the requested topic and schedule directly.
 * **Memory** holds up to ten personal notes. ORBIT includes the newest 1,200 characters of notes. Edit or remove notes there. For example, add “I prefer C++ examples.”
 * Cross-chat recall is on by default. ORBIT rebuilds a small TF-IDF index on up to 200 recent completed questions from other chats, then includes up to 600 characters from one matching exchange. This learns new vocabulary as you chat. It can miss a useful answer or retrieve an irrelevant one. Disable in Memory or Settings, especially for sensitive work.
 * Click **Shorter** or **More detail** under a completed answer. On the next question ORBIT fits a local naive Bayes classifier from up to 500 of your latest labeled questions. It suggests a style for similar questions. The result depends on your labels and Qwen may ignore it. Click again to remove a label. Clear examples in Memory or switch learning off in Settings. Deleting a chat removes its examples. Deleting a note cannot erase text already quoted in a saved answer.
@@ -58,12 +70,14 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | windows/ | WinForms shell, WebView2 integration, icon and per-user installer. |
 | web/ | HTML, CSS, offline JavaScript, procedural planet and licensed Lucide icons. Model output is escaped before display. |
 | store.py | SQLite storage, bounded context, TF-IDF retrieval, preference training and deletion. |
-| brain.py | Local Ollama calls, streamed text, model pull and benchmark. 4,096-token context, thinking disabled, five-minute keep-alive. |
+| brain.py | Local Ollama calls, streamed text, model pull and benchmark. 4,096-token context, bounded reasoning for study and a five-minute keep-alive. |
+| study.py and lessons.py | Recognize goals, schedule offline lessons, select context for tutoring and validate generated plans. |
+| web/study.js | Roadmap form, progress and lesson controls. |
 | updates.py | Private release checks via GitHub CLI, version comparison, checksum and optional signature verification, backup and replacement. |
 | tools/build.py | Checks the embedded Python archive against a fixed digest and builds the installer and the backward-compatible update executable. |
 | tests/ | Standard library tests. See [progress and validation](PROGRESS.md). |
 
-A prompt travels from the window to the authenticated loopback server. The server assembles context from SQLite and sends it only to local Ollama. It streams text back and saves the final answer. The database stays outside the program so upgrades preserve it.
+A prompt travels from the window to the authenticated loopback server. Guided roadmaps go straight to SQLite. For a model reply the server builds a local prompt and sends it only to Ollama. It streams text back and saves the final answer. The database stays outside the program so upgrades preserve it.
 
 ## Develop and publish
 
@@ -71,7 +85,7 @@ Run from source with Python 3.11+ using `python app.py`. Source mode opens your 
 
 On Windows x64 with Go 1.23+, .NET Framework 4.8, Inno Setup 6 and WebView2 Runtime, run `python tools/build.py`. Builds use the official embedded Python distribution and WebView2 SDK with pinned SHA-256 hashes. The outputs are dist/ORBIT.exe, dist/ORBIT-Setup.exe and dist/SHA256SUMS.txt. Python and WebView2 license files are in the extracted runtime. Only packaged Windows builds install updates.
 
-To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.2.2) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
+To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.3.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
 
 On launch the app checks for a newer stable version if enabled. Manual checks show connection errors. **Download and restart** downloads only from the fixed private repository and checks the GitHub-reported SHA-256 checksum. The previous launcher is kept next to the new one as ORBIT.previous.exe. If restart fails, exit ORBIT and restore that file as ORBIT.exe. Back up the database before major upgrades. Future schema migrations must account for rollback.
 

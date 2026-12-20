@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from http.client import HTTPException
 
 import brain
+import study
 
 
 @dataclass
@@ -21,18 +22,21 @@ class Job:
     started: float = 0
     text: str = ""
     used: str = ""
+    deep: bool = False
+    spec: dict | None = None
+    plan: dict | None = None
 
     def info(self):
-        return dict(
-            id=self.id,
-            kind=self.kind,
-            chat=self.chat,
-            turn=self.turn,
-            model=self.cfg["model"],
-            status=self.status,
-            text=self.text,
-            elapsed=int(time.monotonic() - self.started) if self.started else 0,
-        )
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "chat": self.chat,
+            "turn": self.turn,
+            "model": self.cfg["model"],
+            "status": self.status,
+            "text": self.text,
+            "elapsed": int(time.monotonic() - self.started) if self.started else 0,
+        }
 
 
 class Jobs:
@@ -48,13 +52,13 @@ class Jobs:
 
     def snapshot(self):
         with self.lock:
-            return dict(
-                revision=self.revision,
-                jobs=[j.info() for j in self.items.values()],
-                tool=self.tool_result,
-            )
+            return {
+                "revision": self.revision,
+                "jobs": [j.info() for j in self.items.values()],
+                "tool": self.tool_result,
+            }
 
-    def start(self, kind, chat=0, question=""):
+    def start(self, kind, chat=0, question="", mode="auto", plan=None):
         with self.lock:
             if self.installing:
                 raise ValueError("ORBIT is restarting for an update.")
@@ -74,19 +78,41 @@ class Jobs:
             self.revision += 1
             j = Job(self.serial, kind, self.store.config())
             if kind == "ask":
-                quick = brain.greeting(question)
+                if mode not in study.MODES:
+                    raise ValueError("Choose Auto, Quick or Deep study.")
+                if plan is not None:
+                    if not isinstance(plan, dict) or set(plan) != {
+                        "topic",
+                        "level",
+                        "days",
+                        "minutes",
+                    }:
+                        raise ValueError("Choose a topic, level, days and study time.")
+                    j.spec = study.options(**plan)
+                elif mode == "auto":
+                    j.spec = study.detect(question)
+                if j.spec:
+                    j.plan = study.guided(j.spec)
+                j.deep = not j.spec and (
+                    mode == "deep" or (mode == "auto" and study.is_question(question))
+                )
+                quick = None if j.spec else brain.greeting(question)
                 j.question = question
                 j.chat, j.turn = self.store.begin(
-                    chat, question, "quick" if quick else j.cfg["model"]
+                    chat,
+                    question,
+                    "guided" if j.plan else "quick" if quick else j.cfg["model"],
                 )
-                if quick:
-                    self.store.finish(j.turn, quick, "done")
-                    return dict(chat=j.chat, turn=j.turn, quick=True)
+                if quick or j.plan:
+                    self.store.finish(
+                        j.turn, quick or study.plain(j.plan), "done", plan=j.plan
+                    )
+                    return {"chat": j.chat, "turn": j.turn, "quick": True}
             self.items[j.id] = j
             if self.worker is None:
                 self.worker = threading.Thread(target=self._run, daemon=True)
                 self.worker.start()
-            return dict(id=j.id, chat=j.chat, turn=j.turn)
+            return {"id": j.id, "chat": j.chat, "turn": j.turn}
 
     def _finish(self, j, state, error="", result=None):
         # Called under lock. A cancelled or deleted turn cannot be written again.
@@ -94,9 +120,21 @@ class Jobs:
             return
         self.revision += 1
         if j.turn:
-            self.store.finish(j.turn, j.text, state, j.used, error)
+            self.store.finish(
+                j.turn,
+                j.text if not j.spec or state == "done" else "",
+                state,
+                j.used,
+                error,
+                plan=j.plan,
+            )
         else:
-            self.tool_result = dict(id=j.id, kind=j.kind, state=state, error=error)
+            self.tool_result = {
+                "id": j.id,
+                "kind": j.kind,
+                "state": state,
+                "error": error,
+            }
             if result and j.kind == "benchmark":
                 with self.store.db() as db:
                     db.execute(
@@ -158,7 +196,7 @@ class Jobs:
                 error = "Can't reach Ollama. Open Ollama, check Model setup and retry."
             except ValueError as e:
                 error = str(e)[:250]
-            except Exception:
+            except Exception:  # noqa: BLE001 - isolate a failed request from queued chats
                 error = "The local task failed. Check Model setup and retry."
             with self.lock:
                 state = (
@@ -180,13 +218,40 @@ class Jobs:
 
             return brain.pull(model, report, j.cancel)
         bench = j.kind == "benchmark"
+
+        def phase(status):
+            with self.lock:
+                j.status = status
+
+        if j.spec:
+            messages, schema = study.outline(j.spec, j.question)
+            count = schema["minItems"]
+            pieces = []
+            phase("Designing your roadmap")
+
+            def collect(text):
+                pieces.append(text)
+                n = "".join(pieces).count('"title"')
+                if n:
+                    phase(f"Building stage {min(n, count)} of {count}")
+
+            result = brain.stream(model, messages, collect, j.cancel, schema=schema)
+            if result and not j.cancel.is_set():
+                j.plan = study.parse(j.spec, "".join(pieces), count)
+                j.text = study.plain(j.plan)
+                result["truncated"] = False
+            return result
+
         if bench:
-            messages = [dict(role="user", content=brain.BENCH)]
+            messages = [{"role": "user", "content": brain.BENCH}]
         else:
-            messages, style, recall = self.store.context(j.chat, j.question, j.cfg)
+            messages, style, recall = self.store.context(
+                j.chat, j.question, j.cfg, tutor=j.deep
+            )
             j.used = " · ".join(
                 x
                 for x in (
+                    "Deep study" if j.deep else "",
                     "Related chat" if recall else "",
                     "Style preference" if style else "",
                 )
@@ -200,4 +265,9 @@ class Jobs:
                     j.status = "Generating"
 
         if not j.cancel.is_set():
+            if j.deep:
+                phase("Starting deep study")
+                return brain.stream(
+                    model, messages, emit, j.cancel, deep=True, phase=phase
+                )
             return brain.stream(model, messages, emit, j.cancel, bench)

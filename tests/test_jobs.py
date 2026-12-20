@@ -52,7 +52,7 @@ class JobTests(unittest.TestCase):
         self.addCleanup(port.stop)
 
     def start(self, message="Explain binary search"):
-        return self.app.action("start", dict(kind="ask", message=message))
+        return self.app.action("start", {"kind": "ask", "message": message})
 
     def stop(self, request):
         before = time.monotonic()
@@ -78,6 +78,17 @@ class JobTests(unittest.TestCase):
             time.sleep(0.005)
         t = self.stop(j)
         self.assertEqual((t["answer"], t["state"]), ("Partial text", "stopped"))
+
+    def test_cancel_custom_plan_and_create_guided_during_inference(self):
+        self.server.partial = True
+        generated = self.start("Create a roadmap for astronomy")
+        self.assertTrue(self.server.waiting.wait(2))
+        instant = self.start("I want to learn Python")
+        self.assertTrue(instant["quick"])
+        self.assertEqual(self.app.store.plans()[0]["topic"], "Python")
+        t = self.stop(generated)
+        self.assertEqual((t["answer"], t["state"]), ("", "stopped"))
+        self.assertNotIn("plan", t)
 
     def test_manage_chats_during_stall(self):
         a = self.start()
@@ -125,7 +136,7 @@ class JobTests(unittest.TestCase):
         for kind in ["pull", "benchmark"]:
             self.server.waiting.clear()
             self.server.closed.clear()
-            a = self.app.action("start", dict(kind=kind))
+            a = self.app.action("start", {"kind": kind})
             self.assertTrue(self.server.waiting.wait(2))
             self.app.action("stop", {"id": a["id"]})
             self.assertTrue(self.server.closed.wait(2))

@@ -93,6 +93,7 @@ async function api(op, data = {}) {
   return obj.value;
 }
 function name(model) {
+  if (model === "guided") return "Guided roadmap";
   if (model === "quick") return "Quick reply";
   return model === "qwen3:4b" ? "Qwen3 4B" : "Qwen3 1.7B";
 }
@@ -363,7 +364,13 @@ function content(s) {
     .map((part, i) =>
       i % 2
         ? "<pre><code>" + esc(part) + "</code></pre>"
-        : esc(part).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>"),
+        : esc(part)
+            .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+            .replace(
+              /^#{1,4} +(.+)$/gm,
+              '<strong class="section-title">$1</strong>',
+            )
+            .replace(/`([^`\n]+)`/g, "<code>$1</code>"),
     )
     .join("");
 }
@@ -383,7 +390,10 @@ function assistant(text, meta = "") {
 }
 function renderTurn(t) {
   const actions =
-    t.state === "done" && t.model !== "quick" && state.config.learn === "1"
+    t.state === "done" &&
+    !t.plan &&
+    t.model !== "quick" &&
+    state.config.learn === "1"
       ? btn(
           "brief",
           "Shorter",
@@ -411,12 +421,16 @@ function renderTurn(t) {
   return (
     question(t.question) +
     assistant(
-      content(t.answer),
+      t.plan ? renderPlan(t) : content(t.answer),
       name(t.model) + (t.used ? " · " + t.used : ""),
     ) +
     '<article class="actions">' +
     (t.answer ? btn("copy", "Copy", "copy", "", t.id) : "") +
     actions +
+    (t.used?.includes("Deep study") && t.state === "done"
+      ? btn("simplify", "Simplify", "layers", "", t.id) +
+        btn("practice", "Quiz me", "book-open", "", t.id)
+      : "") +
     (t.state === "done"
       ? ""
       : '<span class="notice">' +
@@ -454,7 +468,11 @@ async function loadTurns(scroll = false) {
   const follow = scroll || nearEnd();
   turns = next;
   paint();
-  if (follow) bottom();
+  if (follow) {
+    const latest = turns.at(-1);
+    if (latest?.plan) scrollPlan(latest.id);
+    else bottom();
+  }
 }
 async function openChat(id) {
   close();
@@ -490,7 +508,9 @@ function progressText(job) {
     return "Queued · another task is using the model";
   if (job.kind === "pull") return job.status;
   const phase =
-    job.elapsed >= 6 && !job.text ? "Still waiting for Ollama" : job.status;
+    job.elapsed >= 6 && job.status === "Waiting for the model"
+      ? "Still waiting for Ollama"
+      : job.status;
   return phase + " · " + job.elapsed + "s";
 }
 function renderActivity() {
@@ -606,20 +626,47 @@ async function stopJob(id) {
   await api("stop", { id });
   await syncJobs();
 }
-async function ask() {
-  const message = promptBox.value.trim();
-  if (!message || submitting || activeChat()) return;
+async function ask({
+  message = promptBox.value.trim(),
+  mode = $("#depth").value,
+  plan = null,
+  fresh = false,
+} = {}) {
+  if (!message || submitting || (!fresh && activeChat())) return;
+  if (
+    !chat &&
+    mode === "auto" &&
+    !plan &&
+    /^(?:please )?(?:(?:create|generate|make|build|give)(?: me)? )?(?:a )?(?:road ?map|study plan)[.!?]*$/i.test(
+      message,
+    )
+  ) {
+    return studyHub();
+  }
   const old = chat,
     page = view;
   submitting = true;
   try {
-    const start = await api("start", { kind: "ask", message, id: old });
+    const start = await api("start", {
+      kind: "ask",
+      message,
+      id: fresh ? 0 : old,
+      mode,
+      plan,
+    });
     if (view === page) {
+      if (fresh) {
+        drafts.set(old, promptBox.value);
+        promptBox.value = "";
+        close();
+      } else if (promptBox.value.trim() === message) {
+        promptBox.value = "";
+        drafts.delete(old);
+      }
       chat = start.chat;
-      if (promptBox.value.trim() === message) promptBox.value = "";
-      drafts.delete(old);
       resize();
-    } else if (drafts.get(old)?.trim() === message) drafts.delete(old);
+    } else if (!fresh && drafts.get(old)?.trim() === message)
+      drafts.delete(old);
     await syncJobs();
     if (view === page) {
       await loadTurns(true);
@@ -653,6 +700,8 @@ async function action(a, id) {
       matchMedia("(max-width:820px)").matches ? "open" : "closed",
     );
   if (installing) return;
+  if (a === "study") return studyHub();
+  if (a === "simplify" || a === "practice") return followLesson(a, id);
   if (a === "tasks") return taskPage();
   if (a === "stop") return stopJob(id);
   if (a === "replace" && activeChat()) {
@@ -707,7 +756,7 @@ async function action(a, id) {
   if (a === "confirmDelete")
     return show(
       "Delete this chat?",
-      '<p>This removes all messages and feedback for this chat. You cannot undo it.</p><div class="row">' +
+      '<p>This removes all messages, roadmaps, progress and feedback for this chat. You cannot undo it.</p><div class="row">' +
         btn("close", "Cancel") +
         btn("delete", "Delete chat", "trash-2", "danger", id) +
         "</div>",
