@@ -95,6 +95,24 @@ def windows_shell(out):
     ]
 
 
+def build_launcher(out):
+    env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
+    subprocess.run(
+        [
+            "go",
+            "build",
+            "-buildvcs=false",
+            "-trimpath",
+            "-ldflags=-H windowsgui -s -w",
+            "-o",
+            str(out / "ORBIT.exe"),
+            "./launcher",
+        ],
+        check=True,
+        env=env,
+    )
+
+
 def build():
     os.chdir(ROOT)
     out = ROOT / "dist"
@@ -121,21 +139,10 @@ def build():
             z.write(out / item, item)
         if key := os.environ.get("ORBIT_PUBLIC_KEY"):
             z.writestr("channel.json", json.dumps({"key": key}))
-    env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
-    subprocess.run(
-        [
-            "go",
-            "build",
-            "-buildvcs=false",
-            "-trimpath",
-            "-ldflags=-H windowsgui -s -w",
-            "-o",
-            str(out / "ORBIT.exe"),
-            "./launcher",
-        ],
-        check=True,
-        env=env,
-    )
+    # Build a compact installed launcher first. Setup contains this exact copy.
+    embedded = ROOT / "launcher/setup.bin"
+    embedded.write_bytes(b"")
+    build_launcher(out)
     version = (ROOT / "VERSION").read_text().strip()
     installer = Path(os.environ["ProgramFiles(x86)"]) / "Inno Setup 6/ISCC.exe"
     if not installer.exists():
@@ -153,6 +160,13 @@ def build():
         ],
         check=True,
     )
+    # Also support users of v0.1 and v0.2 who receive only ORBIT.exe.
+    # Outside the registered app location this copy opens the same offline wizard.
+    try:
+        embedded.write_bytes((out / "ORBIT-Setup.exe").read_bytes())
+        build_launcher(out)
+    finally:
+        embedded.write_bytes(b"")
     sums = []
     for artifact in ("ORBIT.exe", "ORBIT-Setup.exe"):
         digest = hashlib.sha256((out / artifact).read_bytes()).hexdigest()

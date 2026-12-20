@@ -71,6 +71,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if len(setup) > 0 && !installedCopy(exe) {
+		if len(os.Args) == 2 && os.Args[1] == "--smoke-test" {
+			return fmt.Errorf("ORBIT has no matching installation")
+		}
+		return runWizard()
+	}
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		return fmt.Errorf("LOCALAPPDATA is missing")

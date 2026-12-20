@@ -12,3 +12,4 @@ dist/
 *.log
 .ruff_cache/
 *.syso
+launcher/setup.bin

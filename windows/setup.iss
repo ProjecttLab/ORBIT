@@ -3,6 +3,15 @@ AppId=ProjecttLab.ORBIT.Desktop
 AppName=ORBIT
 AppVersion={#OrbitVersion}
 AppPublisher=ProjecttLab
+AppVerName=ORBIT {#OrbitVersion}
+UninstallDisplayName=ORBIT
+AppComments=ORBIT personal AI assistant
+DisableWelcomePage=no
+DisableReadyPage=no
+DisableFinishedPage=no
+VersionInfoVersion={#OrbitVersion}.0
+VersionInfoDescription=ORBIT Windows Setup
+VersionInfoProductName=ORBIT
 DefaultDirName={localappdata}\Programs\ORBIT
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -21,8 +30,14 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\dist\ORBIT.exe"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
-Name: "{autoprograms}\ORBIT"; Filename: "{app}\ORBIT.exe"; AppUserModelID: "ProjecttLab.ORBIT.Desktop"
+Name: "{userprograms}\ORBIT"; Filename: "{app}\ORBIT.exe"; WorkingDir: "{app}"; Comment: "ORBIT personal AI assistant"; IconFilename: "{app}\ORBIT.exe"; AppUserModelID: "ProjecttLab.ORBIT.Desktop"
 Name: "{autodesktop}\ORBIT"; Filename: "{app}\ORBIT.exe"; Tasks: desktopicon; AppUserModelID: "ProjecttLab.ORBIT.Desktop"
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\ORBIT.exe"; ValueType: string; ValueData: "{app}\ORBIT.exe"; Flags: uninsdeletekey
+[Messages]
+WelcomeLabel1=Install ORBIT
+WelcomeLabel2=Setup will install ORBIT for your Windows account and add it to the Start menu.%n%nYour existing chats, settings and Ollama models will be kept.
+FinishedLabel=ORBIT is installed. Press the Windows key and type ORBIT to open it. You can now delete the downloaded setup file.
 [Run]
 Filename: "{app}\ORBIT.exe"; Description: "Open ORBIT"; Flags: nowait postinstall skipifsilent
 [UninstallDelete]

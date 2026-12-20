@@ -46,18 +46,9 @@ jobs:
           }
       - name: Bundle Windows x64
         run: python tools/build.py
-      - name: Test installer, native window, greeting and uninstall
-        run: |
-          $path = Join-Path $env:RUNNER_TEMP "ORBIT Test"
-          $p = Start-Process .\dist\ORBIT-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$path`"" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw 'Setup failed' }
-          $p = Start-Process (Join-Path $path 'ORBIT.exe') -ArgumentList '--smoke-test' -Wait -PassThru
-          if ($p.ExitCode -ne 0) {
-            Get-Content "$env:TEMP\orbit-smoke-error.txt" -ErrorAction SilentlyContinue
-            throw 'Packaged ORBIT failed to start'
-          }
-          $p = Start-Process (Join-Path $path 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-          if ($p.ExitCode -ne 0 -or (Test-Path "$path\ORBIT.exe")) { throw 'Uninstall failed' }
+      - name: Test setup, Start menu, installed updates and uninstall
+        shell: powershell
+        run: .\windows\check-install.ps1
       - name: Sign if configured
         if: env.ORBIT_PUBLIC_KEY != ''
         env:
