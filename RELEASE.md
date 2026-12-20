@@ -1,10 +1,11 @@
-ORBIT for Windows 10 and 11 x64
+Install ORBIT on Windows 10 or 11 x64
 
-Choose ORBIT-Setup.exe for Start menu installation and a Windows uninstaller. ORBIT.exe is the portable version and in-app update payload. Close v0.1.0 before running Setup. If the old window is stuck, restart Windows first. Your existing conversations and model downloads are reused.
+1. Close your old ORBIT window. Download and run ORBIT-Setup.exe from Assets.
+2. Follow the Windows setup wizard. Keep Create a desktop shortcut selected if desired.
+3. Click Finish. Press the Windows key and type ORBIT.
 
-- ORBIT opens its own Windows window using Microsoft WebView2.
-- Stop or Esc interrupts replies even while waiting for Ollama. Send instead replaces a running request.
-- Switch, rename, search or delete chats during a reply. Active tasks shows the queue.
-- Exact greetings use a labeled quick reply. Other prompts still use local Ollama.
+If Start search takes time to refresh, press Win + R, type ORBIT and press Enter. Run Setup again to restore a missing shortcut. Setup preserves existing chats, settings and Ollama models.
 
-This build has no Authenticode certificate. Compare the downloaded file with SHA256SUMS.txt on this release. Check the README for setup and troubleshooting.
+Older portable copies that receive ORBIT.exe through Updates will also open Setup. Complete the wizard once, then use the Start menu.
+
+These files are unsigned. Windows may display an unknown publisher warning. Verify the installer against SHA256SUMS.txt.

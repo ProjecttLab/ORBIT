@@ -70,6 +70,12 @@ $flags = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
 Start-CheckedProgram '.\dist\ORBIT-Setup.exe' $flags
 Test-OrbitRegistration
 Test-OrbitStartMenu
+# Move only the shortcut made in the clean test account. Setup should restore it.
+Move-Item -LiteralPath $linkPath -Destination (Join-Path $env:RUNNER_TEMP 'old-orbit-shortcut.lnk')
+Start-CheckedProgram '.\dist\ORBIT-Setup.exe' $flags
+Test-OrbitRegistration
+Test-OrbitStartMenu
+Write-Output 'Verified that Setup restores a missing Start shortcut.'
 Start-CheckedProgram ($wsh.CreateShortcut($linkPath).TargetPath) @('--smoke-test')
 # Simulate the old updater replacing the installed executable.
 Copy-Item '.\dist\ORBIT.exe' $app -Force

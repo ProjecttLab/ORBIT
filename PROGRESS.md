@@ -1,5 +1,11 @@
 # Development report and acceptance checks
 
+## v0.2.1 · Windows installation and discovery
+
+- First launch from a download or a previously portable update now opens Setup. The installed copy starts the assistant directly. Setup shows a welcome screen, registers a Start shortcut, desktop shortcut when selected, Windows Run command and per-user uninstall entry.
+- The Windows release workflow checks the installed paths, shortcut targets and registry entries. On a clean Windows runner, Get-StartApps returned ORBIT with the ID ProjecttLab.ORBIT.Desktop. It also launches the installed window, simulates an update, exercises a first run through the compatibility download, and verifies uninstall.
+- Personal Windows Search indexing and shortcuts still depend on the Windows account and device. Re-running Setup restores a missing shortcut.
+
 ## v0.2.0 · Windows desktop and cancellation
 
 - Added an installable WinForms app using WebView2, a Start menu shortcut, an optional desktop shortcut, a per-user uninstaller and automatic shutdown. Existing data stays in the same SQLite file.

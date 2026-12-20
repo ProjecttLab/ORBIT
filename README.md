@@ -1,5 +1,7 @@
 # ORBIT Brain · Windows x64
 
+**[Download the Windows installer](https://github.com/ProjecttLab/ORBIT/releases/latest/download/ORBIT-Setup.exe)** · [Releases](https://github.com/ProjecttLab/ORBIT/releases/latest)
+
 A local personal chatbot with streaming replies, searchable chats, memory, response-style learning and a built-in model benchmark. This release focuses on Windows installation and responsive chat controls. Windows control, speech, file analysis and live research are future work.
 
 ![ORBIT Brain chat window](docs/orbit.png)
@@ -7,11 +9,19 @@ A local personal chatbot with streaming replies, searchable chats, memory, respo
 ## Install on Windows 10 or 11 x64
 
 1. Close the old ORBIT window. If v0.1.0 is stuck, restart Windows once to free the old session. Your chats, preferences and models remain in place.
-2. Sign into GitHub with access to the private repository. Open [the latest release](https://github.com/ProjecttLab/ORBIT/releases/latest). For normal installation choose **ORBIT-Setup.exe** and run it. **ORBIT.exe** is the portable build used by the in-app updater. It opens the same desktop window, but only Setup creates the Start menu and uninstall entries.
+2. Sign into GitHub with access to the private repository. Download **ORBIT-Setup.exe** from [the latest release](https://github.com/ProjecttLab/ORBIT/releases/latest) and run it. Select **Next**, **Install**, then **Finish**. Keep the desktop shortcut option selected if you want one. The recommended location is `%LOCALAPPDATA%\Programs\ORBIT`.
 3. The files are not Microsoft Authenticode signed. Windows may show an unknown publisher warning. Check the source and compare the output of `Get-FileHash .\ORBIT-Setup.exe -Algorithm SHA256` in PowerShell against SHA256SUMS.txt on that release. Follow your device security settings.
 4. Open **ORBIT** in the Start menu. Its Windows window uses [Microsoft WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (included with Windows 11) and .NET Framework 4.8. No browser window or separate Python installation is needed. After setup you can remove the downloaded installer. Uninstall through Settings → Apps → Installed apps. Chats, settings and Ollama models are preserved.
 5. Try “hello”. For AI answers, install and open [Ollama for Windows](https://ollama.com/download/windows) if needed. Click the model name and select Qwen3 1.7B (about 1.4 GB) to start. Already installed models are reused. Compare the 4B model (about 2.5 GB) using Benchmarks if desired. A 4 GB GPU may require CPU offload. Performance varies with available memory and laptop power settings.
 6. For private in-app updates, install [GitHub CLI](https://cli.github.com/) and run `gh auth login` in Terminal with repository access. Reopen ORBIT, then click **Updates → Check for updates**. GitHub CLI is optional for chat.
+
+## Find ORBIT in Windows
+
+Press the Windows key and type **ORBIT**. You can also press **Win + R**, type `ORBIT`, and press Enter. Setup registers the app for your Windows account and adds it to **Settings → Apps → Installed apps**.
+
+If Start search has not updated yet, press **Win + R**, type `shell:Programs`, and open **ORBIT**. If the shortcut is missing, close ORBIT and run **ORBIT-Setup.exe** again using the same Windows account. Setup recreates the shortcut while preserving conversations and local models.
+
+A portable copy from v0.1.0 or v0.2.0 may only exist in Downloads. Starting in v0.2.1, the compatibility download named **ORBIT.exe** opens the same setup wizard when launched outside the registered install location. Complete Setup once. Start the installed copy from Start thereafter. The installer and any old standalone download can be removed from Downloads after checking the Start shortcut. Leave the copy in the installation folder in place.
 
 ## Chat controls
 
@@ -42,6 +52,7 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | File | Role |
 | --- | --- |
 | launcher/main.go | Small Windows bootstrap that extracts the bundled Python runtime into a folder named by its build hash. It starts Python and exits so updates can replace the launcher. |
+| launcher/setup_windows.go | Checks the current user’s installation path and starts the embedded installer for unregistered copies. |
 | app.py | Local-only HTTP server, random session token, input limits, per-request dispatch and desktop lifetime. |
 | jobs.py | One model worker with a queue, live per-chat progress and individual cancellation. |
 | windows/ | WinForms shell, WebView2 integration, icon and per-user installer. |
@@ -49,7 +60,7 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | store.py | SQLite storage, bounded context, TF-IDF retrieval, preference training and deletion. |
 | brain.py | Local Ollama calls, streamed text, model pull and benchmark. 4,096-token context, thinking disabled, five-minute keep-alive. |
 | updates.py | Private release checks via GitHub CLI, version comparison, checksum and optional signature verification, backup and replacement. |
-| tools/build.py | Checks the embedded Python archive against a fixed digest and builds both the portable executable and installer. |
+| tools/build.py | Checks the embedded Python archive against a fixed digest and builds the installer and the backward-compatible update executable. |
 | tests/ | Standard library tests. See [progress and validation](PROGRESS.md). |
 
 A prompt travels from the window to the authenticated loopback server. The server assembles context from SQLite and sends it only to local Ollama. It streams text back and saves the final answer. The database stays outside the program so upgrades preserve it.
@@ -60,7 +71,7 @@ Run from source with Python 3.11+ using `python app.py`. Source mode opens your 
 
 On Windows x64 with Go 1.23+, .NET Framework 4.8, Inno Setup 6 and WebView2 Runtime, run `python tools/build.py`. Builds use the official embedded Python distribution and WebView2 SDK with pinned SHA-256 hashes. The outputs are dist/ORBIT.exe, dist/ORBIT-Setup.exe and dist/SHA256SUMS.txt. Python and WebView2 license files are in the extracted runtime. Only packaged Windows builds install updates.
 
-To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.2.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
+To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.2.2) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
 
 On launch the app checks for a newer stable version if enabled. Manual checks show connection errors. **Download and restart** downloads only from the fixed private repository and checks the GitHub-reported SHA-256 checksum. The previous launcher is kept next to the new one as ORBIT.previous.exe. If restart fails, exit ORBIT and restore that file as ORBIT.exe. Back up the database before major upgrades. Future schema migrations must account for rollback.
 
