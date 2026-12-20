@@ -1,17 +1,25 @@
 # ORBIT Brain · Windows x64
 
-A local personal chatbot with streaming replies, searchable chats, memory, response-style learning and a built-in model benchmark. This is the first milestone. Windows control, speech, file analysis and live research are future work.
+A local personal chatbot with streaming replies, searchable chats, memory, response-style learning and a built-in model benchmark. This release focuses on Windows installation and responsive chat controls. Windows control, speech, file analysis and live research are future work.
 
 ![ORBIT Brain chat window](docs/orbit.png)
 
-## Start on Windows 11
+## Install on Windows 10 or 11 x64
 
-1. Sign in to GitHub and open [the latest ORBIT release](https://github.com/ProjecttLab/ORBIT/releases/latest). Download **ORBIT.exe** into a permanent folder you can write to, such as Documents\ORBIT. No administrator rights or separate Python installation are needed.
-2. The app is not Microsoft Authenticode signed. If Windows warns about an unknown publisher, verify the source and compare the output of `Get-FileHash .\ORBIT.exe -Algorithm SHA256` in PowerShell with SHA256SUMS.txt on the release page. Follow your device security settings.
-3. Install and open [Ollama for Windows](https://ollama.com/download/windows). Launch ORBIT.exe. The app opens in a dedicated Edge window or your default browser. Click the model name in the top left. Check the connection and download **Qwen3 1.7B** (about 1.4 GB) once.
-4. Ask a question. Try “Explain binary search using a sorted list.” Use Shift+Enter for a new line. The square button stops generation at the next stream event. If loading is slow, allow time for Ollama to respond.
-5. Open **Benchmarks**. Run twice, then try Qwen3 4B (about 2.5 GB download) the same way. Compare time to first text, speed and answer quality before choosing a default. Download size excludes runtime, context and working memory. A 4 GB GPU may need CPU offload.
-6. For in-app updates, install [GitHub CLI](https://cli.github.com/), run `gh auth login` in Windows Terminal, select GitHub.com and follow the browser sign-in. Use an account with read access to ProjecttLab/ORBIT. Reopen ORBIT. Click **Updates → Check for updates**. GitHub CLI is optional for chat.
+1. Close the old ORBIT window. If v0.1.0 is stuck, restart Windows once to free the old session. Your chats, preferences and models remain in place.
+2. Sign into GitHub with access to the private repository. Open [the latest release](https://github.com/ProjecttLab/ORBIT/releases/latest). For normal installation choose **ORBIT-Setup.exe** and run it. **ORBIT.exe** is the portable build used by the in-app updater. It opens the same desktop window, but only Setup creates the Start menu and uninstall entries.
+3. The files are not Microsoft Authenticode signed. Windows may show an unknown publisher warning. Check the source and compare the output of `Get-FileHash .\ORBIT-Setup.exe -Algorithm SHA256` in PowerShell against SHA256SUMS.txt on that release. Follow your device security settings.
+4. Open **ORBIT** in the Start menu. Its Windows window uses [Microsoft WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (included with Windows 11) and .NET Framework 4.8. No browser window or separate Python installation is needed. After setup you can remove the downloaded installer. Uninstall through Settings → Apps → Installed apps. Chats, settings and Ollama models are preserved.
+5. Try “hello”. For AI answers, install and open [Ollama for Windows](https://ollama.com/download/windows) if needed. Click the model name and select Qwen3 1.7B (about 1.4 GB) to start. Already installed models are reused. Compare the 4B model (about 2.5 GB) using Benchmarks if desired. A 4 GB GPU may require CPU offload. Performance varies with available memory and laptop power settings.
+6. For private in-app updates, install [GitHub CLI](https://cli.github.com/) and run `gh auth login` in Terminal with repository access. Reopen ORBIT, then click **Updates → Check for updates**. GitHub CLI is optional for chat.
+
+## Chat controls
+
+- An exact greeting such as “hello”, “hi”, “hey ORBIT” or “namaste” gets a labeled local quick reply without loading Qwen. Other questions go to Ollama. Ollama may take time to load the model after an idle period.
+- Click **Stop** or press **Esc** in the chat to cancel a reply, including before the first word. Partial text stays visible and is excluded from future context. To replace a running request, type a new one and click **Send instead**.
+- Open another chat, search, edit memories or change settings while a reply is running. Drafts stay in memory as you switch. The status at the top opens **Active tasks**. It lets you stop a background reply, queued question, benchmark or download. ORBIT runs one Ollama task at a time to conserve memory.
+- To delete a chat, click **… → Delete chat → Delete chat**. Deleting the active chat cancels its request. Other chats continue. Deleting chats does not erase separate memory notes. There are no file attachments in this version.
+- Close the app window to cancel pending work and stop the packaged local service. If Ollama stops sending data for 45 seconds during a chat, ORBIT offers Retry. If Ollama itself is still loading a model, it may take time to free resources after cancellation.
 
 ## What learns from you
 
@@ -25,30 +33,34 @@ A local personal chatbot with streaming replies, searchable chats, memory, respo
 
 No paid API, ChatGPT account or daily chat quota is required. After the model is installed, chat can work offline. Only the two supported local model names are offered. Install models from the official Ollama library and use the default local server at 127.0.0.1:11434. Updates contact GitHub unless disabled. Model downloads contact Ollama. ORBIT does not include chats or notes in either request. Set OLLAMA_NO_CLOUD=1 in Ollama's environment if desired. Other software such as your browser, GitHub CLI and Ollama has separate settings.
 
-Data lives in **%LOCALAPPDATA%\ORBIT\brain.sqlite3**. It is local, unencrypted data. Protect the Windows account. Close all ORBIT windows and wait three minutes for the idle server to exit before backing up, moving or deleting this file. The **builds** directory contains extracted runtime files, separate from your database. To reset everything, exit the app, back up the database and remove its data folder. Manage downloaded models separately in Ollama.
+Data lives in **%LOCALAPPDATA%\ORBIT\brain.sqlite3**. It is local, unencrypted data. Protect the Windows account. Close ORBIT and let it exit before backing up, moving or deleting this file. The **builds** directory contains extracted runtime files, separate from your database. To reset everything, exit the app, back up the database and remove its data folder. Manage downloaded models separately in Ollama.
 
-If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If replies stall, close other memory-heavy applications and choose 1.7B. A stopped or interrupted answer is marked and excluded from later context. The Stop button depends on the next Ollama response and a download may continue within Ollama. Close and reopen the app if a stale browser window reports an expired session.
+If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If replies stall, close other memory-heavy applications and choose 1.7B. A stopped or interrupted answer is marked and excluded from later context. Ollama manages its own downloads and may retain partially downloaded data after cancellation.
 
 ## How it works
 
 | File | Role |
 | --- | --- |
 | launcher/main.go | Small Windows bootstrap that extracts the bundled Python runtime into a folder named by its build hash. It starts Python and exits so updates can replace the launcher. |
-| app.py | Local-only HTTP server, random session token, input limits, one generation at a time, window launch and idle shutdown. |
+| app.py | Local-only HTTP server, random session token, input limits, per-request dispatch and desktop lifetime. |
+| jobs.py | One model worker with a queue, live per-chat progress and individual cancellation. |
+| windows/ | WinForms shell, WebView2 integration, icon and per-user installer. |
 | web/ | HTML, CSS, offline JavaScript, procedural planet and licensed Lucide icons. Model output is escaped before display. |
 | store.py | SQLite storage, bounded context, TF-IDF retrieval, preference training and deletion. |
-| brain.py | Local Ollama calls, streamed text, model pull and benchmark. 4,096-token context, thinking disabled, two-minute keep-alive. |
+| brain.py | Local Ollama calls, streamed text, model pull and benchmark. 4,096-token context, thinking disabled, five-minute keep-alive. |
 | updates.py | Private release checks via GitHub CLI, version comparison, checksum and optional signature verification, backup and replacement. |
-| tools/build.py | Checks the embedded Python archive against a fixed digest and builds a single Windows executable. |
+| tools/build.py | Checks the embedded Python archive against a fixed digest and builds both the portable executable and installer. |
 | tests/ | Standard library tests. See [progress and validation](PROGRESS.md). |
 
 A prompt travels from the window to the authenticated loopback server. The server assembles context from SQLite and sends it only to local Ollama. It streams text back and saves the final answer. The database stays outside the program so upgrades preserve it.
 
 ## Develop and publish
 
-Run from source with Python 3.11+ using `python app.py`. Run `python -m unittest discover -s tests -v` to test. With Go 1.23+ installed, run `python tools/build.py` from the repository root. The first build downloads the official Windows embedded Python runtime. Build output is dist/ORBIT.exe. Python's license is inside the extracted runtime. The source app checks releases but self-installation only runs under the Windows launcher.
+Run from source with Python 3.11+ using `python app.py`. Source mode opens your browser and runs until interrupted in the terminal. Run `python -m unittest discover -s tests -v` to test. Optional browser checks use Playwright with Chromium. Run `python tests/ui_check.py` against a stalled test server, or add `--real` with Ollama and Qwen3 1.7B installed.
 
-To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.2.0) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
+On Windows x64 with Go 1.23+, .NET Framework 4.8, Inno Setup 6 and WebView2 Runtime, run `python tools/build.py`. Builds use the official embedded Python distribution and WebView2 SDK with pinned SHA-256 hashes. The outputs are dist/ORBIT.exe, dist/ORBIT-Setup.exe and dist/SHA256SUMS.txt. Python and WebView2 license files are in the extracted runtime. Only packaged Windows builds install updates.
+
+To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.2.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
 
 On launch the app checks for a newer stable version if enabled. Manual checks show connection errors. **Download and restart** downloads only from the fixed private repository and checks the GitHub-reported SHA-256 checksum. The previous launcher is kept next to the new one as ORBIT.previous.exe. If restart fails, exit ORBIT and restore that file as ORBIT.exe. Back up the database before major upgrades. Future schema migrations must account for rollback.
 

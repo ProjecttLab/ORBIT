@@ -1,5 +1,14 @@
 # Development report and acceptance checks
 
+## v0.2.0 · Windows desktop and cancellation
+
+- Added an installable WinForms app using WebView2, a Start menu shortcut, an optional desktop shortcut, a per-user uninstaller and automatic shutdown. Existing data stays in the same SQLite file.
+- Replaced the global busy lock with independently cancellable requests and a single model queue. Stop interrupts socket reads before headers and during streaming. A chat can be renamed, opened or deleted during inference. An interrupted turn offers Retry.
+- A simple greeting is handled locally and labeled Quick reply. Model responses show elapsed time. The model stays warm for five minutes when possible.
+- Automated checks cover blocked sockets, queue isolation, stale stop requests, active-chat deletion, feedback, memory and updates. Browser testing with Qwen3 1.7B on a cloud CPU confirmed cancellation, active-chat deletion and a subsequent working chat. It did not measure the ASUS laptop.
+- Windows release checks install ORBIT in an isolated folder, launch its native window with a temporary database, send a greeting through the UI and uninstall. The separate private updater check uses the previous release and validates the new download and backup.
+- Remaining device checks include timing Qwen on the laptop, verifying Start menu shortcuts and a real user session across restart. Project folders and summaries remain future work.
+
 ## v0.1.0 · ORBIT Brain
 
 Implemented local Ollama streaming, saved chats, text search, renaming, deletion, bounded context, editable memory, local response preference training, related chat lookup, model downloads, benchmark history, the Windows launcher and private GitHub release checks. Updates preserve user data and keep one executable backup.
@@ -16,11 +25,11 @@ Implemented local Ollama streaming, saved chats, text search, renaming, deletion
 1. Start the released executable from a writable folder. Check that a dedicated window opens and Ollama is detected. Once the local model is available, disconnect the network and ask three questions. Pass if responses stream and the window remains interactive.
 2. Reopen the app. Verify the old conversation survives, can be found, renamed and deleted. Add a memory and check the response. Label an answer and try a similar question. Clear the example. AI adherence varies. Check that the label is gone.
 3. Compare each model twice in Benchmarks. Initial targets for the second run are first text within five seconds and at least eight generated tokens per second. Record GPU memory, RAM and CPU from Task Manager. Favor responsiveness and useful answers over model size. These are goals, not measured laptop performance.
-4. Check Updates with and without GitHub CLI access. A connection problem should leave chat usable. After the next stable release, back up the database, install the update, verify the new version, then reopen a saved chat. Confirm ORBIT.previous.exe exists. A live version-to-version upgrade is pending a second release.
+4. Check Updates with and without GitHub CLI access. A connection problem should leave chat usable. After the next stable release, back up the database, install the update, verify the new version, then reopen a saved chat. Confirm ORBIT.previous.exe exists. Test with an existing user profile before relying on automatic upgrades.
 
 ## Candidate roadmap
 
-- 0.2 · Fix issues from laptop tests, project folders and chat summaries.
+- 0.2.x · Refine performance, project folders and chat summaries.
 - 0.3 · Local text and PDF retrieval with page references.
 - 0.4 · Opt-in live research with sources and a calculator.
 - 0.5 · Voice and approved Windows shortcuts.

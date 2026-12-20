@@ -153,6 +153,23 @@ class LocalTest(unittest.TestCase):
         self.assertEqual(len(msg), 18)
         self.assertEqual(msg[-3]["content"], "question17")
 
+    def test_upgrade_from_010(self):
+        chat, turn = self.store.begin(0, "Saved question", MODELS[0])
+        self.store.finish(turn, "Saved reply", "done")
+        self.store.begin(chat, "A stuck request", MODELS[0])
+        self.app.action("note", {"note": "An existing preference"})
+        with self.store.db() as db:
+            db.execute("ALTER TABLE turns DROP COLUMN error")
+        upgraded = Orbit(self.root)
+        turns = upgraded.action("chat", {"id": chat})
+        self.assertEqual(turns[0]["answer"], "Saved reply")
+        self.assertEqual(turns[1]["state"], "interrupted")
+        self.assertEqual(
+            upgraded.store.snapshot()["notes"][0]["body"], "An existing preference"
+        )
+        upgraded.action("delete", {"id": chat})
+        self.assertEqual(upgraded.store.snapshot()["chats"], [])
+
     def test_version(self):
         self.assertGreater(updates.version("0.10.0"), updates.version("0.9.5"))
         for bad in ("1.0", "v1.3.2", "../1.1.1", "1.3.1-beta", "2.01.0"):
