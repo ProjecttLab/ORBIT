@@ -349,7 +349,7 @@ function updatesPage(msg = "") {
       "</p>" +
       btn("check", "Check for updates", "refresh-cw", "secondary") +
       "</div>" +
-      '<p>This repository is private. Install <a href="https://cli.github.com/" target="_blank" rel="noreferrer">GitHub CLI</a>, run <code>gh auth login</code> in Terminal and sign in with repository access. ORBIT never stores your token.</p>' +
+      '<p>Updates download directly from GitHub. No account or GitHub CLI required. ORBIT checks the SHA-256 checksum before installing.</p>' +
       toggle("auto", "Check on launch") +
       '<details><summary>Update verification</summary><p>ORBIT checks the SHA-256 digest from GitHub. A trusted publisher key also requires a valid Ed25519 signature. Only enter a public key you verified separately.</p><label>Optional signing public key<input id="pub" value="' +
       esc(state.config.key) +

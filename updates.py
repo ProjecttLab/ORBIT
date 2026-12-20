@@ -1,4 +1,4 @@
-"""Download stable ORBIT releases via the user's GitHub CLI login."""
+"""Download stable ORBIT releases over public HTTPS."""
 
 import base64
 import hashlib
@@ -8,6 +8,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
 REPO = "ProjecttLab/ORBIT"
@@ -27,29 +30,32 @@ def check_key(key):
 
 
 def fetch(path, limit, binary=False):
-    gh = shutil.which("gh.exe" if os.name == "nt" else "gh")
-    if not gh:
-        raise ValueError("Install GitHub CLI, run gh auth login, then restart ORBIT.")
-    cmd = [gh, "api", "--hostname", "github.com", f"repos/{REPO}/releases/{path}"]
-    if binary:
-        cmd += ["-H", "Accept: application/octet-stream"]
-    env = {**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
-    result = subprocess.run(
-        cmd,
-        env=env,
-        capture_output=True,
-        timeout=120,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    url = f"https://api.github.com/repos/{REPO}/releases/{path}"
+    accept = "application/octet-stream" if binary else "application/vnd.github+json"
+    request = urllib.request.Request(
+        url, headers={"Accept": accept, "User-Agent": "ORBIT-Windows-Updater"}
     )
-    if result.returncode:
+    try:
+        with urllib.request.urlopen(request, timeout=120 if binary else 15) as response:
+            if not response.geturl().startswith("https://"):
+                raise ValueError("Insecure update redirect. Download cancelled.")
+            data = response.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            detail = "Access blocked or rate limited. Try again later."
+        elif exc.code == 404:
+            detail = "Release or file unavailable. Check for updates again."
+        else:
+            detail = "Try again later or use ORBIT-Setup.exe from Releases."
+        raise ValueError(f"GitHub HTTP {exc.code}. {detail}") from None
+    except (OSError, HTTPException) as exc:
         raise ValueError(
-            "Cannot read the private release. Run gh auth login and check access to "
-            + REPO
-            + " and its releases."
-        )
-    if len(result.stdout) > limit:
+            "GitHub connection failed. Check your network and retry. "
+            + type(getattr(exc, "reason", exc)).__name__
+        ) from None
+    if len(data) > limit:
         raise ValueError("Release asset is too large.")
-    return result.stdout
+    return data
 
 
 def release(current, key):

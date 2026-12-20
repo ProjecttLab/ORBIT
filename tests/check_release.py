@@ -1,4 +1,4 @@
-"""Online integration check. Run explicitly with read access to ProjecttLab/ORBIT."""
+"""Online integration check. Run explicitly without signing in for access to ProjecttLab/ORBIT."""
 
 import json
 import tempfile
@@ -9,10 +9,10 @@ import updates
 
 
 class ReleaseCheck(unittest.TestCase):
-    def test_latest_private_release(self):
+    def test_latest_public_release(self):
         current = Path("VERSION").read_text().strip()
         self.assertFalse(updates.release(current, "")[0]["available"])
-        previous = "0.2.1"
+        previous = "0.3.0"
         release, assets = updates.release(previous, "")
         self.assertEqual(release["version"], current)
         installer = updates.download(assets["ORBIT-Setup.exe"], 100_000_000)

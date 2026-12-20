@@ -1,4 +1,4 @@
-name: Check private updater
+name: Check public updater
 on:
   workflow_dispatch:
   workflow_run:
@@ -19,7 +19,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Download the private release and exercise replacement in a temporary folder
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download the public release and exercise replacement in a temporary folder
         run: python -m unittest discover -s tests -p check_release.py -v
