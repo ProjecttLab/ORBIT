@@ -1,0 +1,109 @@
+// Native Windows shell. Only the bundled ORBIT page can load in the WebView.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+sealed class OrbitWindow : Form {
+    [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string name);
+    readonly WebView2 view = new WebView2();
+    readonly Uri home;
+    readonly bool test;
+    readonly Timer timeout = new Timer { Interval = 45000 };
+    int result = 1;
+
+    OrbitWindow(Uri url, bool smoke) {
+        home = url;
+        test = smoke;
+        Text = "ORBIT";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(720, 520);
+        Width = Math.Min(1240,Screen.PrimaryScreen.WorkingArea.Width);
+        Height = Math.Min(840,Screen.PrimaryScreen.WorkingArea.Height);
+        BackColor = Color.FromArgb(11,13,18);
+        view.DefaultBackgroundColor = BackColor;
+        view.Dock = DockStyle.Fill;
+        view.AllowExternalDrop = false;
+        Controls.Add(view);
+        timeout.Tick += (s,e) => Fail("ORBIT did not finish starting. Check the WebView2 Runtime.");
+        Shown += Initialize;
+    }
+
+    void Fail(string reason) {
+        timeout.Stop();
+        if (!test) MessageBox.Show(reason,"ORBIT",MessageBoxButtons.OK,MessageBoxIcon.Error);
+        else File.WriteAllText(Path.Combine(Path.GetTempPath(),"orbit-smoke-error.txt"),reason);
+        result = 1;
+        Close();
+    }
+
+    async void Initialize(object sender, EventArgs args) {
+        try {
+            timeout.Start();
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ORBIT", test ? "WebViewTest" : "WebView");
+            var env = await CoreWebView2Environment.CreateAsync(null,folder);
+            await view.EnsureCoreWebView2Async(env);
+            if (IsDisposed) return;
+            var core = view.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.IsGeneralAutofillEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = false;
+            core.NavigationStarting += (s,e) => {
+                Uri target;
+                if (!Uri.TryCreate(e.Uri,UriKind.Absolute,out target) ||
+                    target.GetLeftPart(UriPartial.Authority)!=home.GetLeftPart(UriPartial.Authority))
+                    e.Cancel = true;
+            };
+            core.NewWindowRequested += (s,e) => {
+                e.Handled = true;
+                if (e.Uri=="https://ollama.com/download/windows" || e.Uri=="https://cli.github.com/")
+                    Process.Start(new ProcessStartInfo(e.Uri){UseShellExecute=true});
+            };
+            core.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
+            core.WebMessageReceived += (s,e) => {
+                string value=e.TryGetWebMessageAsString();
+                if (value=="ready") {
+                    if (test) {
+                        core.ExecuteScriptAsync(@"document.querySelector('#prompt').value='hello';
+                        document.querySelector('#send').click();
+                        const check=setInterval(()=>{if(document.querySelector('.reply')?.textContent.includes('Hello, Aman')){
+                          clearInterval(check); window.chrome.webview.postMessage('tested')}},100);");
+                    } else {
+                        timeout.Stop();
+                        result=0;
+                    }
+                } else if ((test && value=="tested") || (!test && value=="restart")) {
+                    timeout.Stop();
+                    result=0;
+                    BeginInvoke(new Action(Close));
+                }
+            };
+            core.Navigate(home.AbsoluteUri);
+        } catch (Exception ex) {
+            if (!IsDisposed) Fail("ORBIT needs Microsoft Edge WebView2 Runtime. Install or repair it and try again.\n\n"+ex.Message);
+        }
+    }
+
+    [STAThread] static int Main(string[] args) {
+        Uri url;
+        if (args.Length<1 || !Uri.TryCreate(args[0],UriKind.Absolute,out url)
+            || url.Scheme!="http" || url.Host!="127.0.0.1") return 2;
+        SetCurrentProcessExplicitAppUserModelID("ProjecttLab.ORBIT.Desktop");
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using (var window = new OrbitWindow(url,args.Length==2 && args[1]=="--smoke-test")){
+            Application.Run(window);
+            return window.result;
+        }
+    }
+}

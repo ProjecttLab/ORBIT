@@ -30,20 +30,21 @@ class LocalTest(unittest.TestCase):
         self.app = Orbit(self.root)
         self.store = self.app.store
 
+    def run_job(self, kind, question="", chat=0):
+        start = self.app.action("start", dict(kind=kind, message=question, id=chat))
+        worker = self.app.jobs.worker
+        if worker:
+            worker.join(3)
+            self.assertFalse(worker.is_alive())
+        return start
+
     def ask(self, q, chat=0):
-        parts = []
-        with (
-            patch("brain.installed", return_value=MODELS),
-            patch("brain.request", return_value=result()),
-        ):
-            self.app.stream(
-                "ask", {"id": chat, "message": q}, lambda **v: parts.append(v)
-            )
-        self.assertEqual(
-            [p["delta"] for p in parts if "delta" in p], ["Hello ", "world"]
-        )
-        self.assertEqual(parts[-1]["metrics"]["speed"], 20)
-        return parts[0]
+        with patch("brain.request", return_value=result()):
+            t = self.run_job("ask", q, chat)
+        saved = self.app.action("chat", {"id": t["chat"]})[-1]
+        self.assertEqual(saved["answer"], "Hello world")
+        t["style"] = "detail" if "Style preference" in saved["used"] else None
+        return t
 
     def test_history_and_rename(self):
         c = self.ask("binary search")
@@ -85,7 +86,7 @@ class LocalTest(unittest.TestCase):
             patch("brain.installed", return_value=MODELS),
             patch("brain.request", return_value=result()),
         ):
-            self.app.stream("benchmark", {}, lambda **kw: None)
+            self.run_job("benchmark")
         self.assertEqual(self.store.snapshot()["results"][0]["tokens"], 2)
         self.assertEqual(self.store.snapshot()["chats"], [])
 
@@ -94,27 +95,25 @@ class LocalTest(unittest.TestCase):
             patch("brain.installed", return_value=MODELS),
             patch("brain.request", return_value=io.BytesIO(b"")),
         ):
-            with self.assertRaises(ValueError):
-                self.app.stream("ask", {"message": "try again"}, lambda **v: None)
+            self.run_job("ask", "try again")
         self.assertEqual(self.app.action("chat", {"id": 1})[0]["state"], "interrupted")
-        self.assertFalse(self.app.job.locked())
-
-    def test_stop(self):
-        def stop(**event):
-            if "delta" in event:
-                self.app.action("stop", {})
-
-        with (
-            patch("brain.installed", return_value=MODELS),
-            patch("brain.request", return_value=result()),
-        ):
-            self.app.stream("ask", {"message": "test"}, stop)
-        self.assertEqual(self.app.action("chat", {"id": 1})[0]["state"], "stopped")
+        self.assertFalse(self.app.jobs.items)
 
     def test_missing_model(self):
-        with patch("brain.installed", return_value=None):
-            with self.assertRaisesRegex(ValueError, "Model setup"):
-                self.app.stream("ask", {"message": "test"}, lambda **v: None)
+        with patch("brain.request", side_effect=ConnectionRefusedError()):
+            self.run_job("ask", "explain a binary tree")
+        self.assertIn("Ollama", self.app.action("chat", {"id": 1})[0]["error"])
+
+    def test_quick_greeting(self):
+        with patch("brain.request") as net:
+            for q in ["Hello", " hi!", "hey ORBIT", "hello, Orbit!"]:
+                j = self.run_job("ask", q)
+                self.assertTrue(j["quick"])
+                self.assertEqual(
+                    self.app.action("chat", {"id": j["chat"]})[0]["model"], "quick"
+                )
+            net.assert_not_called()
+        self.assertIsNone(brain.greeting("Hello, tell me about C++"))
 
     def test_model_download(self):
         with patch("brain.request", return_value=io.BytesIO(b'{"status":"success"}\n')):

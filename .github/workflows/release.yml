@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [VERSION]
+    paths: [VERSION, windows/**, tools/build.py, .github/workflows/release.yml]
 permissions:
   contents: write
 concurrency:
@@ -31,12 +31,33 @@ jobs:
           python -c "import updates; updates.version(open('VERSION').read().strip())"
           if ($LASTEXITCODE) { exit 1 }
           python -m unittest discover -s tests -v
+      - name: Prepare Inno Setup and WebView2
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE) { throw 'Cannot install Inno Setup' }
+          }
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe")) {
+            $bootstrap = Join-Path $env:RUNNER_TEMP WebViewSetup.exe
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+            $signature = Get-AuthenticodeSignature $bootstrap
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Unexpected WebView2 installer' }
+            Start-Process $bootstrap -ArgumentList '/silent','/install' -Wait
+          }
       - name: Bundle Windows x64
         run: python tools/build.py
-      - name: Start packaged runtime and test SQLite
+      - name: Test installer, native window, greeting and uninstall
         run: |
-          $p = Start-Process .\dist\ORBIT.exe -ArgumentList '--smoke-test' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw 'Packaged ORBIT failed to start' }
+          $path = Join-Path $env:RUNNER_TEMP "ORBIT Test"
+          $p = Start-Process .\dist\ORBIT-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$path`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Setup failed' }
+          $p = Start-Process (Join-Path $path 'ORBIT.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            Get-Content "$env:TEMP\orbit-smoke-error.txt" -ErrorAction SilentlyContinue
+            throw 'Packaged ORBIT failed to start'
+          }
+          $p = Start-Process (Join-Path $path 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path "$path\ORBIT.exe")) { throw 'Uninstall failed' }
       - name: Sign if configured
         if: env.ORBIT_PUBLIC_KEY != ''
         env:
@@ -47,6 +68,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          $files = @('dist/ORBIT.exe','dist/SHA256SUMS.txt')
+          $existing = gh api "repos/$env:GITHUB_REPOSITORY/tags" --paginate --jq '.[].name'
+          if ($LASTEXITCODE) { throw 'Unable to check release tags' }
+          if ($existing -contains "v$version") { Write-Host "v$version already exists. Build tested."; exit 0 }
+          $files = @('dist/ORBIT.exe','dist/ORBIT-Setup.exe','dist/SHA256SUMS.txt')
           if ($env:ORBIT_PUBLIC_KEY) { $files += 'dist/ORBIT.exe.sig' }
           gh release create "v$version" @files --title "ORBIT v$version" --notes-file RELEASE.md --target $env:GITHUB_SHA

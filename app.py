@@ -17,6 +17,7 @@ from pathlib import Path
 
 import brain
 import updates
+from jobs import Jobs
 from store import MODELS, STYLES, Store
 
 ROOT = Path(__file__).resolve().parent
@@ -43,10 +44,8 @@ class Orbit:
     def __init__(self, home, launcher=None):
         self.store = Store(home / "brain.sqlite3")
         self.launcher = launcher
-        self.job = threading.Lock()
-        self.stop = threading.Event()
+        self.jobs = Jobs(self.store)
         self.restart = False
-        self.last_seen = time.monotonic()
         self.token = secrets.token_urlsafe(32)
         bundled = ROOT / "channel.json"
         if bundled.exists() and not self.store.config()["key"]:
@@ -75,134 +74,78 @@ class Orbit:
                         "SELECT * FROM turns WHERE chat=? ORDER BY id", (idx,)
                     )
                 ]
+        if op == "start":
+            kind = data["kind"]
+            return self.jobs.start(
+                kind, idx, field(data, "message", 4000) if kind == "ask" else ""
+            )
         if op == "stop":
-            self.stop.set()
+            return self.jobs.stop(idx)
+        if op == "progress":
+            return self.jobs.snapshot()
+        if op == "delete":
+            self.jobs.delete(idx)
             return {}
         if op == "check":
-            cfg = s.config()
-            return updates.release(VERSION, cfg["key"])[0]
-        if not self.job.acquire(False):
-            raise ValueError("Wait for the current task to finish or stop it first.")
-        try:
-            if self.restart:
-                raise ValueError("Restart ORBIT to finish updating.")
-            if op == "settings":
-                if data["model"] not in MODELS:
-                    raise ValueError("Unsupported model.")
-                s.save(
-                    model=data["model"],
-                    **{k: "1" if data[k] else "0" for k in ("learn", "recall", "auto")},
-                )
-            elif op == "channel":
-                key = data["key"].strip()
-                updates.check_key(key)
-                s.save(key=key)
-            elif op == "install":
-                cfg = s.config()
-                updates.install(self.launcher, cfg["key"], VERSION, data["version"])
-                self.restart = True
-            else:
-                with s.db() as db:
-                    if op == "rename":
-                        db.execute(
-                            "UPDATE chats SET title=? WHERE id=?",
-                            (field(data, "title", 80), idx),
-                        )
-                    elif op == "delete":
-                        db.execute("DELETE FROM chats WHERE id=?", (idx,))
-                    elif op == "note":
-                        body = field(data, "note", 250)
-                        if idx:
-                            db.execute(
-                                "UPDATE notes SET body=? WHERE id=?", (body, idx)
-                            )
-                        else:
-                            if (
-                                db.execute("SELECT count(*) FROM notes").fetchone()[0]
-                                >= 10
-                            ):
-                                raise ValueError(
-                                    "Limit of 10 notes. Edit or remove one first."
-                                )
-                            db.execute("INSERT INTO notes(body) VALUES(?)", (body,))
-                    elif op == "forget":
-                        db.execute("DELETE FROM notes WHERE id=?", (idx,))
-                    elif op == "feedback" and (
-                        data["style"] in STYLES or data["style"] is None
-                    ):
-                        db.execute(
-                            "UPDATE turns SET style=? WHERE id=? AND state='done'",
-                            (data["style"], idx),
-                        )
-                    elif op == "reset":
-                        db.execute("UPDATE turns SET style=NULL")
-                    else:
-                        raise ValueError("Unknown action.")
-            return {}
-        finally:
-            self.job.release()
-
-    def stream(self, op, d, send):
-        if not self.job.acquire(False):
-            raise ValueError("Another task is running.")
-        turn, parts, state = None, [], "interrupted"
-        used = ""
-        try:
-            self.stop.clear()
-            cfg = self.store.config()
-            model = cfg["model"]
-            if op == "pull":
-                brain.pull(model, send, self.stop)
-                return
-            if model not in (brain.installed() or []):
-                raise ValueError(
-                    "Open Model setup to connect Ollama and download the selected model."
-                )
-            bench = op == "benchmark"
-            if bench:
-                messages = [dict(role="user", content=brain.BENCH)]
-            else:
-                q = field(d, "message", 4000)
-                chat, turn = self.store.begin(int(d.get("id", 0)), q, model)
-                messages, style, recall = self.store.context(chat, q, cfg)
-                used = " · ".join(
-                    x
-                    for x in (
-                        "Related chat" if recall else "",
-                        "Style preference" if style else "",
+            return updates.release(VERSION, s.config()["key"])[0]
+        if op == "install":
+            with self.jobs.lock:
+                if self.jobs.installing or self.jobs.items:
+                    raise ValueError(
+                        "Finish or stop active tasks before restarting for an update."
                     )
-                    if x
-                )
-                send(chat=chat, turn=turn, style=style, recall=recall)
-
-            def emit(text):
-                parts.append(text)
-                send(delta=text)
-
-            result = brain.stream(model, messages, emit, self.stop, bench)
-            if result:
-                if bench:
-                    with self.store.db() as db:
-                        db.execute(
-                            "INSERT INTO results(model,first,speed,elapsed,tokens) VALUES(?,?,?,?,?)",
-                            (
-                                model,
-                                result["first"],
-                                result["speed"],
-                                result["elapsed"],
-                                result["tokens"],
-                            ),
-                        )
-                state = "limited" if result["truncated"] else "done"
-                send(metrics=result)
-            else:
-                state = "stopped"
-        finally:
+                self.jobs.installing = True
             try:
-                if turn:
-                    self.store.finish(turn, "".join(parts), state, used)
-            finally:
-                self.job.release()
+                updates.install(
+                    self.launcher, s.config()["key"], VERSION, data["version"]
+                )
+                self.restart = True
+            except Exception:
+                self.jobs.installing = False
+                raise
+            return {}
+        if op == "settings":
+            if data["model"] not in MODELS:
+                raise ValueError("Unsupported model.")
+            s.save(
+                model=data["model"],
+                **{k: "1" if data[k] else "0" for k in ("learn", "recall", "auto")},
+            )
+        elif op == "channel":
+            key = data["key"].strip()
+            updates.check_key(key)
+            s.save(key=key)
+        else:
+            with s.db() as db:
+                if op == "rename":
+                    db.execute(
+                        "UPDATE chats SET title=? WHERE id=?",
+                        (field(data, "title", 80), idx),
+                    )
+                elif op == "note":
+                    body = field(data, "note", 250)
+                    if idx:
+                        db.execute("UPDATE notes SET body=? WHERE id=?", (body, idx))
+                    else:
+                        if db.execute("SELECT count(*) FROM notes").fetchone()[0] >= 10:
+                            raise ValueError(
+                                "Limit of 10 notes. Edit or remove one first."
+                            )
+                        db.execute("INSERT INTO notes(body) VALUES(?)", (body,))
+                elif op == "forget":
+                    db.execute("DELETE FROM notes WHERE id=?", (idx,))
+                elif op == "feedback" and (
+                    data["style"] in STYLES or data["style"] is None
+                ):
+                    db.execute(
+                        "UPDATE turns SET style=? WHERE id=? AND state='done'",
+                        (data["style"], idx),
+                    )
+                elif op == "reset":
+                    db.execute("UPDATE turns SET style=NULL")
+                else:
+                    raise ValueError("Unknown action.")
+        return {}
 
 
 def error_message(exc):
@@ -249,10 +192,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             or not secrets.compare_digest(self.headers.get("X-Orbit", ""), app.token)
         ):
             return self.send_error(403)
-        app.last_seen = time.monotonic()
         op = self.path.removeprefix("/api/")
-        streamed = op in ("ask", "benchmark", "pull")
-        self.header("application/x-ndjson" if streamed else "application/json")
+        self.header("application/json")
 
         def send(**obj):
             self.wfile.write((json.dumps(obj) + "\n").encode())
@@ -263,29 +204,47 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not 0 < n <= 65536:
                 raise ValueError("Invalid request size.")
             data = json.loads(self.rfile.read(n))
-            if streamed:
-                app.stream(op, data, send)
-                send(done=True)
-            else:
-                send(value=app.action(op, data))
-                if app.restart and op == "install":
-                    threading.Timer(1.2, self.server.shutdown).start()
+            send(value=app.action(op, data))
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:
             send(error=error_message(e))
 
 
-def desktop(url):
-    if sys.platform == "win32":
-        for env in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
-            edge = (
-                Path(os.environ.get(env, "")) / "Microsoft/Edge/Application/msedge.exe"
-            )
-            if edge.is_absolute() and edge.is_file():
-                subprocess.Popen([str(edge), "--app=" + url, "--window-size=1240,820"])
-                return
-    webbrowser.open(url)
+def serve(app, headless, smoke=False):
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.app = app
+        server.host = "127.0.0.1:" + str(server.server_port)
+        url = "http://" + server.host + "/#" + app.token
+        if headless or not app.launcher:
+            if headless:
+                print(url, flush=True)
+            else:
+                webbrowser.open(url)
+            server.serve_forever()
+            return
+
+        window = [str(ROOT / "ORBIT.Desktop.exe"), url]
+        if smoke:
+            window.append("--smoke-test")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with subprocess.Popen(window) as host:
+                while host.poll() is None:
+                    if app.restart:
+                        try:
+                            host.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            host.terminate()
+                        break
+                    time.sleep(0.08)
+                if smoke and host.returncode:
+                    raise RuntimeError("The Windows desktop test failed.")
+        finally:
+            app.jobs.close()
+            server.shutdown()
+            thread.join()
 
 
 def main():
@@ -298,49 +257,37 @@ def main():
     if args.smoke_test:
         with tempfile.TemporaryDirectory() as tmp:
             app = Orbit(Path(tmp), args.launcher)
+            app.store.save(auto="0")
             assert app.action("state", {})["version"] == VERSION
             assert all((ROOT / "web" / name).is_file() for name in WEB)
-            with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler):
-                pass
+            if args.launcher:
+                serve(app, False, True)
         return
+
     args.data.mkdir(parents=True, exist_ok=True)
-    session = args.data / "session"
-    if sys.platform == "win32":
-        lock = open(args.data / "running.lock", "a+b")
-        import msvcrt
+    with open(args.data / "running.lock", "a+b") as lock:
+        if sys.platform == "win32":
+            import msvcrt
 
-        try:
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            existing = session.read_text()
-            import re
-
-            if re.fullmatch(r"http://127\.0\.0\.1:\d+/#[-\w]+", existing):
-                desktop(existing)
-            return
-    app = Orbit(args.data, args.launcher)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
-        server.app = app
-        server.host = "127.0.0.1:" + str(server.server_port)
-        url = "http://" + server.host + "/#" + app.token
-        session.write_text(url)
-        if args.headless:
-            print(url, flush=True)
-        else:
-            desktop(url)
-
-            def idle():
-                while True:
-                    time.sleep(15)
-                    if time.monotonic() - app.last_seen > 150 and not app.job.locked():
-                        server.shutdown()
-                        return
-
-            threading.Thread(target=idle, daemon=True).start()
-        server.serve_forever()
-    session.unlink(missing_ok=True)
-    if sys.platform == "win32":
-        lock.close()
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                user = ctypes.windll.user32
+                user.FindWindowW.restype = ctypes.c_void_p
+                hwnd = user.FindWindowW(None, "ORBIT")
+                if hwnd:
+                    user.ShowWindow(ctypes.c_void_p(hwnd), 9)
+                    user.SetForegroundWindow(ctypes.c_void_p(hwnd))
+                else:
+                    user.MessageBoxW(
+                        0,
+                        "ORBIT is already running or closing. After closing v0.1.0, wait up to three minutes or restart Windows.",
+                        "ORBIT",
+                        64,
+                    )
+                return
+        app = Orbit(args.data, args.launcher)
+        serve(app, args.headless)
     if app.restart:
         subprocess.Popen([str(args.launcher)])
 

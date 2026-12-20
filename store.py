@@ -95,6 +95,9 @@ class Store:
                   id INTEGER PRIMARY KEY,model TEXT,first REAL,speed REAL,elapsed REAL,
                   tokens INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(turns)")}
+            if "error" not in columns:
+                db.execute("ALTER TABLE turns ADD COLUMN error TEXT")
             db.execute("UPDATE turns SET state='interrupted' WHERE state='pending'")
 
     @contextmanager
@@ -156,11 +159,11 @@ class Store:
             ).lastrowid
             return chat, turn
 
-    def finish(self, turn, answer, state, used=""):
+    def finish(self, turn, answer, state, used="", error=""):
         with self.db() as db:
             db.execute(
-                "UPDATE turns SET answer=?,state=?,used=? WHERE id=?",
-                (answer, state, used, turn),
+                "UPDATE turns SET answer=?,state=?,used=?,error=? WHERE id=? AND state='pending'",
+                (answer, state, used, error, turn),
             )
 
     def context(self, chat, question, cfg):

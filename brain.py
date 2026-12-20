@@ -2,6 +2,9 @@
 
 import http.client
 import json
+import re
+import socket
+import threading
 import time
 
 from store import MODELS
@@ -11,23 +14,74 @@ BENCH = (
 )
 
 
-def request(endpoint, payload=None):
-    conn = http.client.HTTPConnection(
-        "127.0.0.1", 11434, timeout=2 if payload is None else 180
-    )
-    conn.request(
-        "GET" if payload is None else "POST",
-        "/api/" + endpoint,
-        None if payload is None else json.dumps(payload),
-        {"Content-Type": "application/json"},
-    )
-    r = conn.getresponse()
-    if r.status != 200:
-        r.close()
-        raise ValueError(
-            "Ollama refused the request. Check the model and available memory in Model setup."
+class Cancelled(Exception):
+    pass
+
+
+class Cancellation:
+    """Interrupt an in-flight Ollama read, even before the first HTTP header."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.event = threading.Event()
+        self.socket = None
+
+    def attach(self, sock):
+        with self.lock:
+            if self.event.is_set():
+                raise Cancelled()
+            self.socket = sock
+
+    def is_set(self):
+        return self.event.is_set()
+
+    def cancel(self):
+        with self.lock:
+            self.event.set()
+            if self.socket is not None:
+                try:
+                    self.socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                self.socket = None
+
+
+def greeting(message):
+    # Only exact greetings bypass inference. Keep all substantive prompts intact.
+    if re.fullmatch(r"(hi|hello|hey|namaste)(?:[ ,]+orbit)?[!?. ]*", message, re.I):
+        return "Hello, Aman! What would you like to work on?"
+    return None
+
+
+PORT = 11434
+STALL_SECONDS = 45
+
+
+def request(endpoint, payload=None, stop=None):
+    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=2)
+    try:
+        conn.connect()
+        if stop is not None:
+            stop.attach(conn.sock)
+        conn.sock.settimeout({"tags": 2, "pull": 90}.get(endpoint, STALL_SECONDS))
+        conn.request(
+            "GET" if payload is None else "POST",
+            "/api/" + endpoint,
+            None if payload is None else json.dumps(payload),
+            {"Content-Type": "application/json", "Connection": "close"},
         )
-    return r
+        response = conn.getresponse()
+        if response.status != 200:
+            response.close()
+            if response.status == 404:
+                raise ValueError("Model missing. Open Model setup to download it.")
+            raise ValueError(
+                "Ollama refused the request. Check the model and available memory in Model setup."
+            )
+        return response
+    except BaseException:
+        conn.close()
+        raise
 
 
 def installed():
@@ -55,13 +109,15 @@ def stream(model, messages, emit, stop, bench=False):
         messages=messages,
         stream=True,
         think=False,
-        keep_alive="2m",
+        keep_alive="5m",
         options=opts,
     )
-    with request("chat", data) as r:
+    with request("chat", data, stop) as r:
         for line in r:
             if stop.is_set():
                 return None
+            if first is None and time.monotonic() - start > STALL_SECONDS:
+                raise TimeoutError()
             item = json.loads(line)
             if item.get("error"):
                 raise ValueError("Ollama stopped generating. Try the smaller model.")
@@ -88,7 +144,7 @@ def stream(model, messages, emit, stop, bench=False):
 def pull(model, send, stop):
     if model not in MODELS:
         raise ValueError("Unknown model.")
-    with request("pull", dict(model=model, stream=True)) as r:
+    with request("pull", dict(model=model, stream=True), stop) as r:
         for line in r:
             if stop.is_set():
                 return

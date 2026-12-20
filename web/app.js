@@ -29,10 +29,19 @@ let state,
   chat = 0,
   turns = [],
   installed = null,
-  working = "",
+  installing = false,
   noticeTimer,
   update = null,
   queryN = 0;
+let jobs = [],
+  revision = -1,
+  pollTimer,
+  serial = 0,
+  view = 0,
+  readID = 0,
+  sidebarID = 0,
+  submitting = false;
+const drafts = new Map();
 const samples = [
   "Write a Python function to reverse a linked list. Explain the code with an example.",
   "Explain binary search in simple English. Walk me through a small example.",
@@ -72,38 +81,19 @@ function issue(e) {
     $("#warning").scrollIntoView({ block: "nearest" });
   } else notify(msg);
 }
-async function api(op, data = {}, onEvent) {
+async function api(op, data = {}) {
   const res = await fetch("/api/" + op, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Orbit": token },
     body: JSON.stringify(data),
   });
   if (!res.ok) throw Error("Session expired. Reopen ORBIT.");
-  if (!onEvent) {
-    const obj = await res.json();
-    if (obj.error) throw Error(obj.error);
-    return obj.value;
-  }
-  let buffer = "",
-    done = false;
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  while (true) {
-    const chunk = await reader.read();
-    if (chunk.done) break;
-    buffer += chunk.value;
-    const lines = buffer.split("\n");
-    buffer = lines.pop();
-    for (const line of lines) {
-      const event = JSON.parse(line);
-      if (event.error) throw Error(event.error);
-      if (event.done) done = true;
-      onEvent(event);
-    }
-  }
-  if (!done)
-    throw Error("Connection interrupted. Reopen this conversation to retry.");
+  const obj = await res.json();
+  if (obj.error) throw Error(obj.error);
+  return obj.value;
 }
 function name(model) {
+  if (model === "quick") return "Quick reply";
   return model === "qwen3:4b" ? "Qwen3 4B" : "Qwen3 1.7B";
 }
 function available() {
@@ -132,7 +122,9 @@ function historyHTML(list) {
         '"><button data-act="open" data-id="' +
         c.id +
         '">' +
-        icon("message-square") +
+        (jobs.some((j) => j.chat === c.id)
+          ? '<span class="pulse"></span>'
+          : icon("message-square")) +
         '<span class="ellipsis">' +
         esc(c.title) +
         "</span></button>" +
@@ -142,8 +134,14 @@ function historyHTML(list) {
     .join("");
 }
 async function refresh() {
-  state = await api("state");
+  const id = ++sidebarID;
+  const fresh = await api("state");
+  if (id !== sidebarID) return;
+  state = fresh;
   renderStatus();
+  renderRail();
+}
+function renderRail() {
   rail.innerHTML =
     historyHTML(state.chats) || '<div class="empty">No conversations yet</div>';
 }
@@ -213,7 +211,7 @@ function setup() {
       "</div>";
   } else {
     body +=
-      '<div class="box"><h3>Ready on this device</h3><p>Ollama is running. ORBIT releases the model after two idle minutes.</p>' +
+      '<div class="box"><h3>Ready on this device</h3><p>Ollama is running. ORBIT releases the model after five idle minutes.</p>' +
       btn("close", "Back to chat", "check", "primary") +
       "</div>";
   }
@@ -385,7 +383,7 @@ function assistant(text, meta = "") {
 }
 function renderTurn(t) {
   const actions =
-    t.state === "done" && state.config.learn === "1"
+    t.state === "done" && t.model !== "quick" && state.config.learn === "1"
       ? btn(
           "brief",
           "Shorter",
@@ -401,6 +399,15 @@ function renderTurn(t) {
           t.id,
         )
       : "";
+  if (t.state === "pending") {
+    return (
+      question(t.question) +
+      assistant(
+        '<span id="stream"></span><div class="live" role="status"></div>',
+        name(t.model),
+      )
+    );
+  }
   return (
     question(t.question) +
     assistant(
@@ -413,7 +420,13 @@ function renderTurn(t) {
     (t.state === "done"
       ? ""
       : '<span class="notice">' +
-        (t.state === "limited" ? "Reply limit reached" : esc(t.state)) +
+        (t.error
+          ? esc(t.error)
+          : t.state === "stopped"
+            ? "Stopped"
+            : t.state === "limited"
+              ? "Reply limit reached"
+              : esc(t.state)) +
         "</span>" +
         btn("retry", "Retry", "rotate-ccw", "", t.id)) +
     "</article>"
@@ -428,21 +441,33 @@ function talking(yes) {
   $("#quick").hidden = yes;
   document.body.classList.toggle("talking", yes);
 }
+function paint() {
+  transcript.innerHTML = turns.map(renderTurn).join("");
+  talking(!!chat);
+  renderActivity();
+}
+async function loadTurns(scroll = false) {
+  const n = ++readID,
+    id = chat;
+  const next = id ? await api("chat", { id }) : [];
+  if (n !== readID || id !== chat) return;
+  const follow = scroll || nearEnd();
+  turns = next;
+  paint();
+  if (follow) bottom();
+}
 async function openChat(id) {
   close();
+  if (chat !== id) drafts.set(chat, promptBox.value);
+  view++;
   chat = id;
-  turns = id ? await api("chat", { id }) : [];
-  talking(!!id);
-  transcript.innerHTML = turns.map(renderTurn).join("");
-  rail
-    .querySelectorAll(".history")
-    .forEach((el) =>
-      el.classList.toggle("current", +el.firstElementChild.dataset.id === id),
-    );
-  promptBox.value = "";
+  turns = [];
+  paint();
+  renderRail();
+  promptBox.value = drafts.get(id) || "";
   resize();
-  bottom();
   promptBox.focus();
+  await loadTurns(true);
 }
 function resize() {
   promptBox.style.height = "auto";
@@ -450,88 +475,162 @@ function resize() {
   $("#length").textContent =
     promptBox.value.length > 3500 ? promptBox.value.length + "/4000" : "";
 }
-function busy(flag) {
-  working = flag;
-  promptBox.disabled = !!flag;
-  $("#send").innerHTML = icon(flag ? "square" : "arrow-up");
-  $("#send").title = flag ? "Stop generating" : "Send message";
+function nearEnd() {
+  return (
+    transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight <
+    100
+  );
+}
+function activeChat() {
+  return chat && jobs.find((j) => j.chat === chat);
+}
+function progressText(job) {
+  if (job.status === "Queued")
+    return "Queued · another task is using the model";
+  if (job.kind === "pull") return job.status;
+  const phase =
+    job.elapsed >= 6 && !job.text ? "Still waiting for Ollama" : job.status;
+  return phase + " · " + job.elapsed + "s";
+}
+function renderActivity() {
+  const current = activeChat(),
+    send = $("#send");
+  const follow = nearEnd();
+  if (current && $("#stream")) {
+    const target = $("#stream");
+    if (target.textContent !== current.text) target.textContent = current.text;
+    $(".live").textContent = progressText(current);
+    if (follow) bottom();
+  }
+  send.innerHTML = icon(current ? "square" : "arrow-up");
+  send.title = current ? "Stop generating (Esc)" : "Send message";
+  send.setAttribute("aria-label", send.title);
+  send.classList.toggle("stopping", !!current);
+  $("#progress").hidden = !jobs.length;
+  const first = jobs[0];
+  if (first) {
+    const label =
+      first.kind === "ask"
+        ? "Reply"
+        : first.kind === "pull"
+          ? "Model download"
+          : "Benchmark";
+    const title =
+      label +
+      " · " +
+      (first.status === "Queued" ? "Queued" : first.elapsed + "s") +
+      (jobs.length > 1 ? " +" + (jobs.length - 1) : "");
+    $("#progressTitle").textContent = title;
+  }
+  if ($("#tasks")) {
+    const ids = jobs.map((j) => j.id).join();
+    if ($("#tasks").dataset.ids !== ids) taskPage();
+    else
+      for (const j of jobs) $("#status" + j.id).textContent = progressText(j);
+  }
+}
+function taskPage() {
+  show(
+    "Active tasks",
+    '<div id="tasks" data-ids="' +
+      jobs.map((j) => j.id).join() +
+      '">' +
+      jobs
+        .map(
+          (j) =>
+            '<div class="box"><h3>' +
+            esc(
+              j.chat
+                ? state.chats.find((c) => c.id === j.chat)?.title || "Chat"
+                : j.kind === "pull"
+                  ? "Model download"
+                  : "Benchmark",
+            ) +
+            '</h3><p id="status' +
+            j.id +
+            '">' +
+            esc(progressText(j)) +
+            '</p><div class="row">' +
+            (j.chat
+              ? btn("open", "Open chat", "message-square", "", j.chat)
+              : "") +
+            btn("stop", "Stop", "square", "danger", j.id) +
+            "</div></div>",
+        )
+        .join("") +
+      (jobs.length ? "" : "<p>No active tasks.</p>") +
+      "</div><p>ORBIT runs one model request at a time. You can keep working in other chats.</p>",
+  );
+}
+async function syncJobs() {
+  const n = ++serial;
+  clearTimeout(pollTimer);
+  try {
+    const data = await api("progress");
+    if (n !== serial) return;
+    const changed = revision !== data.revision;
+    const finished = jobs.filter((j) => !data.jobs.some((k) => k.id === j.id));
+    jobs = data.jobs;
+    revision = data.revision;
+    renderActivity();
+    if (changed) {
+      await Promise.all([refresh(), loadTurns()]);
+      if (n !== serial) return;
+      const tool = data.tool;
+      if (tool && finished.some((j) => j.id === tool.id)) {
+        await models();
+        const end =
+          tool.error ||
+          (tool.state === "stopped"
+            ? "Stopped"
+            : tool.kind === "pull"
+              ? "Model downloaded"
+              : "Benchmark saved");
+        if ($("#tasks") && !jobs.length) {
+          if (tool.kind === "pull") setup();
+          else benchmark();
+          if (tool.error) issue(Error(end));
+        } else notify(end);
+      }
+    }
+  } finally {
+    if (n === serial && jobs.length)
+      pollTimer = setTimeout(() => syncJobs().catch(issue), 170);
+  }
+}
+async function stopJob(id) {
+  if (!id) return;
+  await api("stop", { id });
+  await syncJobs();
 }
 async function ask() {
   const message = promptBox.value.trim();
-  if (!message) return;
-  if (!available()) {
-    await models();
-    if (!available()) return setup();
-  }
-  busy("ask");
-  promptBox.value = "";
-  resize();
-  talking(true);
-  transcript.insertAdjacentHTML(
-    "beforeend",
-    question(message) + assistant("Thinking…"),
-  );
-  const reply = transcript.lastElementChild.querySelector(".reply");
-  let answer = "",
-    created = false,
-    problem = "";
-  bottom();
+  if (!message || submitting || activeChat()) return;
+  const old = chat,
+    page = view;
+  submitting = true;
   try {
-    await api("ask", { message, id: chat }, (e) => {
-      if (e.chat) {
-        created = true;
-        chat = e.chat;
-      }
-      if (e.delta) {
-        const follow =
-          transcript.scrollHeight -
-            transcript.scrollTop -
-            transcript.clientHeight <
-          90;
-        answer += e.delta;
-        reply.textContent = answer;
-        if (follow) bottom();
-      }
-    });
-  } catch (e) {
-    problem = e.message;
-  } finally {
-    busy("");
-    await refresh();
-    if (created) {
-      await openChat(chat);
-    } else {
-      transcript.lastElementChild.remove();
-      transcript.lastElementChild.remove();
-      talking(!!chat);
-      promptBox.value = message;
+    const start = await api("start", { kind: "ask", message, id: old });
+    if (view === page) {
+      chat = start.chat;
+      if (promptBox.value.trim() === message) promptBox.value = "";
+      drafts.delete(old);
       resize();
+    } else if (drafts.get(old)?.trim() === message) drafts.delete(old);
+    await syncJobs();
+    if (view === page) {
+      await loadTurns(true);
+      if (!dialog.open) promptBox.focus();
     }
-    if (problem) notify(problem);
+  } finally {
+    submitting = false;
   }
 }
-async function task(op) {
-  busy(op);
-  show(
-    op === "pull" ? "Model download" : "Running benchmark",
-    '<p id="running">Starting ' +
-      name(state.config.model) +
-      "…</p>" +
-      btn("stop", "Stop", "square", "secondary"),
-  );
-  try {
-    await api(op, {}, (e) => {
-      if (e.progress || e.delta)
-        $("#running").textContent =
-          e.progress || "Generating the test response…";
-    });
-    await refresh();
-    await models();
-    if (op === "pull") setup();
-    else benchmark();
-  } finally {
-    busy("");
-  }
+async function task(kind) {
+  const job = await api("start", { kind });
+  jobs.push({ ...job, kind, status: "Queued", elapsed: 0 });
+  taskPage();
+  await syncJobs();
 }
 async function check(manual = true) {
   if (manual) updatesPage("Checking GitHub…");
@@ -550,12 +649,10 @@ async function action(a, id) {
     return document.body.classList.toggle(
       matchMedia("(max-width:820px)").matches ? "open" : "closed",
     );
-  if (a === "stop" || (a === "send" && working === "ask")) {
-    if ($("#running")) $("#running").textContent = "Stopping…";
-    return api("stop");
-  }
-  if (working === "install") return;
-  if (working) throw Error("Wait for this task to finish or press Stop.");
+  if (installing) return;
+  if (a === "tasks") return taskPage();
+  if (a === "stop") return stopJob(id);
+  if (a === "send" && activeChat()) return stopJob(activeChat().id);
   if (a === "close") return close();
   if (a === "new" || a === "open") return openChat(id);
   if (a === "send") return ask();
@@ -608,9 +705,15 @@ async function action(a, id) {
     );
   if (a === "delete" || a === "rename") {
     await api(a, { id, title: $("#title")?.value });
-    await refresh();
     close();
-    if (a === "delete" && id === chat) return openChat(0);
+    if (a === "delete") {
+      if (id === chat) {
+        promptBox.value = "";
+        await openChat(0);
+      }
+      drafts.delete(id);
+      await syncJobs();
+    } else await refresh();
     return;
   }
   if (a === "copy")
@@ -630,7 +733,7 @@ async function action(a, id) {
     await refresh();
     const t = turns.find((t) => t.id === id);
     if (t) t.style = style;
-    transcript.innerHTML = turns.map(renderTurn).join("");
+    paint();
     if (a === "clearOne") return memory();
     return notify(
       style ? "Preference learned for similar questions" : "Preference removed",
@@ -657,7 +760,7 @@ async function action(a, id) {
     });
     if (a === "confirmReset") {
       turns.forEach((t) => (t.style = null));
-      transcript.innerHTML = turns.map(renderTurn).join("");
+      paint();
     }
     await refresh();
     return memory();
@@ -671,7 +774,7 @@ async function action(a, id) {
   }
   if (a === "check") return check();
   if (a === "install") {
-    busy("install");
+    installing = true;
     show(
       "Updating ORBIT",
       "<p>Downloading and verifying the update. ORBIT will reopen automatically.</p>",
@@ -679,9 +782,9 @@ async function action(a, id) {
     try {
       await api("install", { version: update.version });
       show("Restarting", "<p>You can close this window.</p>");
-      setTimeout(() => window.close(), 650);
+      window.chrome?.webview?.postMessage("restart");
     } catch (e) {
-      busy("");
+      installing = false;
       throw e;
     }
   }
@@ -691,9 +794,13 @@ document.addEventListener("click", (e) => {
   if (b) action(b.dataset.act, Number(b.dataset.id) || 0).catch(issue);
 });
 dialog.addEventListener("cancel", (e) => {
-  if (working) e.preventDefault();
+  if (installing) e.preventDefault();
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !dialog.open && activeChat()) {
+    e.preventDefault();
+    stopJob(activeChat().id).catch(issue);
+  }
   if (e.ctrlKey && e.key.toLowerCase() === "k" && !dialog.open) {
     e.preventDefault();
     action("new", 0).catch(issue);
@@ -705,7 +812,7 @@ document.addEventListener("keydown", (e) => {
     e.target === promptBox
   ) {
     e.preventDefault();
-    action("send").catch(issue);
+    ask().catch(issue);
   }
 });
 promptBox.addEventListener("input", resize);
@@ -732,7 +839,7 @@ panel.addEventListener("change", async (e) => {
       else setup();
     } else if (t.type === "checkbox") {
       await settings({ [t.id]: t.checked });
-      transcript.innerHTML = turns.map(renderTurn).join("");
+      paint();
     }
   } catch (err) {
     issue(err);
@@ -740,6 +847,9 @@ panel.addEventListener("change", async (e) => {
 });
 async function init() {
   await refresh();
+  await syncJobs();
+  promptBox.focus();
+  window.chrome?.webview?.postMessage("ready");
   await models();
   if (state.config.auto === "1") check(false);
   setInterval(

@@ -1,4 +1,4 @@
-"""Build ORBIT.exe on Windows or cross-compile it on Linux."""
+"""Bundle the Windows desktop app and per-user installer on Windows x64."""
 
 import hashlib
 import io
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = "3.14.6"
 SHA = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 URL = f"https://www.python.org/ftp/python/{PY}/python-{PY}-embed-amd64.zip"
-APP = ["app.py", "brain.py", "store.py", "updates.py", "VERSION"]
+APP = ["app.py", "jobs.py", "brain.py", "store.py", "updates.py", "VERSION"]
 ASSETS = [
     "app.js",
     "style.css",
@@ -23,6 +23,76 @@ ASSETS = [
     "orb.js",
     "LUCIDE-LICENSE.txt",
 ]
+
+
+SDK = "1.0.3537.50"
+SDK_SHA = "5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa"
+
+
+def windows_shell(out):
+    if os.name != "nt":
+        raise SystemExit(
+            "Build the Windows desktop app on Windows. Use python app.py for source mode."
+        )
+    url = f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{SDK}/microsoft.web.webview2.{SDK}.nupkg"
+    cache = out / "webview.zip"
+    data = (
+        cache.read_bytes()
+        if cache.exists()
+        else urllib.request.urlopen(url, timeout=90).read()
+    )
+    if hashlib.sha256(data).hexdigest() != SDK_SHA:
+        raise SystemExit("Unexpected WebView2 SDK digest")
+    cache.write_bytes(data)
+    deps = ["Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll"]
+    with zipfile.ZipFile(cache) as z:
+        for name in deps:
+            (out / name).write_bytes(z.read("lib/net462/" + name))
+        (out / "WebView2Loader.dll").write_bytes(
+            z.read("build/native/x64/WebView2Loader.dll")
+        )
+        for doc in ("NOTICE.txt", "LICENSE.txt"):
+            (out / ("WebView2-" + doc)).write_bytes(z.read(doc))
+    compiler = (
+        Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    )
+    subprocess.run(
+        [
+            str(compiler),
+            "/nologo",
+            "/target:winexe",
+            "/platform:x64",
+            "/optimize+",
+            "/win32icon:windows/orbit.ico",
+            "/win32manifest:windows/desktop.manifest",
+            "/out:dist/ORBIT.Desktop.exe",
+            "/r:System.Windows.Forms.dll",
+            "/r:System.Drawing.dll",
+            *["/r:dist/" + name for name in deps],
+            "windows/Desktop.cs",
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "go",
+            "run",
+            "github.com/akavel/rsrc@v0.10.2",
+            "-arch",
+            "amd64",
+            "-ico",
+            "windows/orbit.ico",
+            "-o",
+            "launcher/rsrc_windows_amd64.syso",
+        ],
+        check=True,
+    )
+    return deps + [
+        "WebView2Loader.dll",
+        "ORBIT.Desktop.exe",
+        "WebView2-NOTICE.txt",
+        "WebView2-LICENSE.txt",
+    ]
 
 
 def build():
@@ -38,6 +108,7 @@ def build():
     if hashlib.sha256(data).hexdigest() != SHA:
         raise SystemExit("Unexpected Python runtime digest")
     cache.write_bytes(data)
+    shell = windows_shell(out)
     payload = ROOT / "launcher/payload.zip"
     with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as z:
         with zipfile.ZipFile(io.BytesIO(data)) as rt:
@@ -46,6 +117,8 @@ def build():
                     z.writestr(item, rt.read(item))
         for name in APP + ["web/" + item for item in ASSETS]:
             z.write(name)
+        for item in shell:
+            z.write(out / item, item)
         if key := os.environ.get("ORBIT_PUBLIC_KEY"):
             z.writestr("channel.json", json.dumps({"key": key}))
     env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
@@ -63,9 +136,24 @@ def build():
         check=True,
         env=env,
     )
-    digest = hashlib.sha256((out / "ORBIT.exe").read_bytes()).hexdigest()
-    (out / "SHA256SUMS.txt").write_text(digest + "  ORBIT.exe\n")
-    print("Built ORBIT.exe", digest)
+    version = (ROOT / "VERSION").read_text().strip()
+    installer = Path(os.environ["ProgramFiles(x86)"]) / "Inno Setup 6/ISCC.exe"
+    if not installer.exists():
+        import shutil
+
+        installer = shutil.which("iscc.exe")
+        if not installer:
+            raise SystemExit("Install Inno Setup 6 before building.")
+    subprocess.run(
+        [str(installer), "/Qp", f"/DOrbitVersion={version}", "windows/setup.iss"],
+        check=True,
+    )
+    sums = []
+    for artifact in ("ORBIT.exe", "ORBIT-Setup.exe"):
+        digest = hashlib.sha256((out / artifact).read_bytes()).hexdigest()
+        sums.append(f"{digest}  {artifact}\n")
+    (out / "SHA256SUMS.txt").write_text("".join(sums))
+    print("".join(sums))
 
 
 if __name__ == "__main__":
