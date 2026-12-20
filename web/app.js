@@ -470,6 +470,7 @@ async function openChat(id) {
   await loadTurns(true);
 }
 function resize() {
+  $("#replace").hidden = !activeChat() || !promptBox.value.trim();
   promptBox.style.height = "auto";
   promptBox.style.height = Math.min(160, promptBox.scrollHeight) + "px";
   $("#length").textContent =
@@ -502,7 +503,9 @@ function renderActivity() {
     $(".live").textContent = progressText(current);
     if (follow) bottom();
   }
-  send.innerHTML = icon(current ? "square" : "arrow-up");
+  if (send.classList.contains("stopping") !== !!current)
+    send.innerHTML = current ? icon("square") + "Stop" : icon("arrow-up");
+  $("#replace").hidden = !current || !promptBox.value.trim();
   send.title = current ? "Stop generating (Esc)" : "Send message";
   send.setAttribute("aria-label", send.title);
   send.classList.toggle("stopping", !!current);
@@ -652,6 +655,12 @@ async function action(a, id) {
   if (installing) return;
   if (a === "tasks") return taskPage();
   if (a === "stop") return stopJob(id);
+  if (a === "replace" && activeChat()) {
+    const here = view;
+    await stopJob(activeChat().id);
+    if (here === view) await ask();
+    return;
+  }
   if (a === "send" && activeChat()) return stopJob(activeChat().id);
   if (a === "close") return close();
   if (a === "new" || a === "open") return openChat(id);
@@ -812,7 +821,10 @@ document.addEventListener("keydown", (e) => {
     e.target === promptBox
   ) {
     e.preventDefault();
-    ask().catch(issue);
+    if (activeChat()) {
+      if (promptBox.value.trim())
+        notify("Choose Send instead to stop the reply and send your draft.");
+    } else ask().catch(issue);
   }
 });
 promptBox.addEventListener("input", resize);
@@ -857,4 +869,9 @@ async function init() {
     30000,
   );
 }
-init().catch(issue);
+init().catch((e) => {
+  window.chrome?.webview?.postMessage(
+    "test-error during startup: " + e.message,
+  );
+  issue(e);
+});

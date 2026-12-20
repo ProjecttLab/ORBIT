@@ -16,6 +16,7 @@ sealed class OrbitWindow : Form {
     readonly bool test;
     readonly Timer timeout = new Timer { Interval = 45000 };
     int result = 1;
+    string stage = "Starting WebView2";
 
     OrbitWindow(Uri url, bool smoke) {
         home = url;
@@ -31,7 +32,7 @@ sealed class OrbitWindow : Form {
         view.Dock = DockStyle.Fill;
         view.AllowExternalDrop = false;
         Controls.Add(view);
-        timeout.Tick += (s,e) => Fail("ORBIT did not finish starting. Check the WebView2 Runtime.");
+        timeout.Tick += (s,e) => Fail("ORBIT did not finish starting. "+stage);
         Shown += Initialize;
     }
 
@@ -70,14 +71,23 @@ sealed class OrbitWindow : Form {
                     Process.Start(new ProcessStartInfo(e.Uri){UseShellExecute=true});
             };
             core.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
+            stage="Loading ORBIT";
+            core.NavigationCompleted += (s,e) => {
+                if (!e.IsSuccess) Fail("Could not load the local app. "+e.WebErrorStatus.ToString());
+                else if (stage=="Loading ORBIT") stage="Waiting for the local service";
+            };
             core.WebMessageReceived += (s,e) => {
                 string value=e.TryGetWebMessageAsString();
+                if (test && value.StartsWith("test-error")) {
+                    stage=value;
+                }
                 if (value=="ready") {
                     if (test) {
-                        core.ExecuteScriptAsync(@"document.querySelector('#prompt').value='hello';
+                        stage="Testing greeting";
+                        core.ExecuteScriptAsync(@"(() => {document.querySelector('#prompt').value='hello';
                         document.querySelector('#send').click();
-                        const check=setInterval(()=>{if(document.querySelector('.reply')?.textContent.includes('Hello, Aman')){
-                          clearInterval(check); window.chrome.webview.postMessage('tested')}},100);");
+                        const poll=setInterval(()=>{if(document.querySelector('.reply')?.textContent.includes('Hello, Aman')){
+                          clearInterval(poll); window.chrome.webview.postMessage('tested')}},100);})();");
                     } else {
                         timeout.Stop();
                         result=0;

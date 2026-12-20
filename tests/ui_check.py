@@ -114,6 +114,17 @@ def run(real=False):
             assert len(app.store.snapshot()["chats"]) == 1
             assert not app.jobs.items
             if not real:
+                send("A second stalled question")
+                page.wait_for_selector("#stream:not(:empty)")
+                page.fill("#prompt", "hello, Orbit!")
+                click("replace")
+                page.wait_for_selector(".reply:has-text('Hello, Aman')")
+                assert not app.jobs.items
+                click("new")
+                send("Another test of Escape")
+                page.wait_for_selector(".live")
+                page.keyboard.press("Escape")
+                page.wait_for_selector(".notice:has-text('Stopped')")
                 click("bench")
                 click("run")
                 page.wait_for_selector("#tasks")

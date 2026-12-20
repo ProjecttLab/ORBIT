@@ -799,10 +799,27 @@ details > *:not(summary) {
   height: 17px;
 }
 #send.stopping {
+  width: auto;
+  border-radius: 22px;
+  padding: 0 14px;
+  gap: 6px;
   background: #3d4d75;
 }
 @media (max-width: 610px) {
   #progress:not([hidden]) + #connection {
+    display: none;
+  }
+}
+
+#replace {
+  margin-right: 10px;
+  color: #9dbbff;
+}
+#send.stopping:hover {
+  background: #4f66a2;
+}
+@media (max-width: 435px) {
+  .tools:has(#replace:not([hidden])) button:first-child {
     display: none;
   }
 }
