@@ -25,6 +25,7 @@ VERSION = (ROOT / "VERSION").read_text().strip()
 HOME = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/share") / "ORBIT"
 WEB = {
     "index.html": "text/html",
+    "katex.min.js": "text/javascript",
     "app.js": "text/javascript",
     "study.js": "text/javascript",
     "style.css": "text/css",
@@ -107,7 +108,12 @@ class Orbit:
                 self.jobs.installing = False
                 raise
             return {}
-        if op == "settings":
+        if op == "profile":
+            name = data.get("name")
+            if not isinstance(name, str) or len(name) > 32 or not name.isprintable():
+                raise ValueError("Choose a display name of up to 32 characters.")
+            s.save(display_name=name.strip())
+        elif op == "settings":
             if data["model"] not in MODELS:
                 raise ValueError("Unsupported model.")
             s.save(

@@ -4,6 +4,7 @@ import json
 import re
 
 from lessons import TRACKS
+from study_checks import checks
 
 LEVELS = ("Beginner", "Intermediate", "Advanced")
 MODES = ("auto", "deep", "quick")
@@ -13,7 +14,7 @@ TUTOR = (
     "a small worked example with its result and a way to check it. "
     "Check calculations, assumptions, edge cases and common misconceptions before answering. "
     "For a quiz, ask one question and wait for the learner to try before revealing the solution. "
-    "For other explanations, finish with a short practice task when appropriate. "
+    "Add practice only if asked or giving an open-ended lesson. For debugging, give the predicted output, cause and minimal fix. "
     "Distinguish known facts from assumptions. Say when unsure. Never invent quotes, sources, "
     "links or exam requirements. You have no browser and cannot run code. Use fenced code blocks."
 )
@@ -49,6 +50,10 @@ def is_question(question):
         question,
         re.IGNORECASE,
     ):
+        return False
+    # An available local trace already supplies the intermediate values.
+    # Use the direct tutor for that explanation unless Deep study is selected.
+    if checks(question):
         return False
     return bool(EDUCATION.search(question) or ROAD.search(question))
 
@@ -382,3 +387,61 @@ def reference(question):
                 best = score
                 ref = (name, t)
     return ref
+
+
+# Short concept notes for common mistakes. Do not reuse worked outputs from other problems.
+CONCEPTS = [
+    # Earth orbit and tilt. NASA Space Place, "What Causes the Seasons?"
+    # https://spaceplace.nasa.gov/seasons/en/
+    (
+        r"\b(?:opposite seasons|cause.* seasons|seasons (?:on|in)|perihelion|aphelion|earth.s orbit)\b|\bearth\b.*\b(?:closest|farthest|tilt|sun)\b",
+        "Earth's axis is tilted about 23.4 degrees. Tilt toward the Sun means longer days and more direct sunlight, with the reverse in the other hemisphere. Orbital distance varies slightly, with perihelion in early January and aphelion in early July. Check any premise against these facts.",
+    ),
+    (
+        r"\b(?:electromagnetic waves?|vacuum|sound waves?|speed of sound|sound.*empty space)\b",
+        "Mechanical waves transfer energy via interacting particles of a medium. Electromagnetic radiation propagates even through a vacuum. Speed in a material can depend on the material.",
+    ),
+    (
+        r"def\s+\w+\([^)]*=\s*(?:\[\s*\]|\{\s*\}|set\(\))|mutable default",
+        "Python evaluates defaults once when defining a function. Calls omitting an argument share that object. A supplied argument uses its own object. Track mutations by object identity. Intervening calls with explicit values leave the shared default unchanged. A None sentinel with 'is None' preserves explicitly passed empty containers.",
+    ),
+    (
+        r"\b(?:distinct|unique)\b.*\b(?:smallest|largest|rank|minimum|maximum)\b|\b(?:smallest|largest|rank|minimum|maximum)\b.*\b(?:distinct|unique)\b",
+        "For distinct ranks, equal values never advance the rank. Skip any value already held before updating candidates. Keep different ranks strictly ordered. For fixed k, hold only k slots initialized to None. Insert into the first empty or strictly worse slot, shifting lower ranks. A growing seen set costs O(n) space. Never initialize with a finite integer that can occur in the data.",
+    ),
+    (
+        r"\b(?:binary search|binary_search)\b",
+        "For standard exact search on ascending data with inclusive bounds, start with indices 0 and n-1, mid=(lo+hi)//2. Stop on equality. If a[mid] is smaller, set lo=mid+1, otherwise hi=mid-1. Distinguish indices from values. Follow any variant explicitly requested.",
+    ),
+    (
+        r"\b(?:sql|sqlite|select)\b.*\b(?:average|count|sum|group|total|avg)\b",
+        "WHERE filters rows before grouping. To filter on a group aggregate use GROUP BY and HAVING. Calculate the aggregate from every qualifying row in each group before applying a group threshold.",
+    ),
+    (
+        r"\b(?:sql|sqlite|select)\b.*\b(?:null|join)\b",
+        "NULL needs IS NULL. COUNT(column) ignores NULL. A filter on right-side values in WHERE can remove unmatched LEFT JOIN rows.",
+    ),
+    (
+        r"\b(?:python|list)\b.*\b(?:shallow|deepcopy|nested list|aliasing|copy)\b",
+        "Assignment binds another name to the same object. A shallow copy shares nested mutable elements. Mutating a shared child (for example, calling a method on it) affects both views. Replacing a slot in the new outer list affects only that outer list.",
+    ),
+    (
+        r"\b(?:bfs|breadth.first search|dijkstra)\b",
+        "BFS minimizes edge count on an unweighted graph. Dijkstra requires nonnegative edge weights for its usual guarantee.",
+    ),
+    (
+        r"\b(?:probability|sampling)\b.*\bwithout replacement\b",
+        "After each draw update both the remaining population and remaining favorable outcomes. Multiply conditional probabilities for an ordered sequence.",
+    ),
+]
+
+
+def concepts(question):
+    return (
+        checks(question)
+        + [
+            note
+            for pattern, note in CONCEPTS
+            if re.search(pattern, question, re.IGNORECASE | re.DOTALL)
+        ][:2]
+    )

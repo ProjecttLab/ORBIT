@@ -94,6 +94,8 @@ async function api(op, data = {}) {
 }
 function name(model) {
   if (model === "guided") return "Guided roadmap";
+  if (model === "calculator") return "Local calculator";
+  if (model === "solver") return "Local solver";
   if (model === "quick") return "Quick reply";
   return model === "qwen3:4b" ? "Qwen3 4B" : "Qwen3 1.7B";
 }
@@ -101,6 +103,10 @@ function available() {
   return installed?.includes(state.config.model);
 }
 function renderStatus() {
+  const display = state.config.display_name;
+  $("#profileName").textContent = display || "Local user";
+  $(".avatar").textContent = Array.from(display || "O")[0].toUpperCase();
+  $("#helloName").textContent = display ? ", " + display : "!";
   $("#modelName").textContent = name(state.config.model);
   $("#connection").classList.toggle("connected", !!available());
   $("#status").textContent = available()
@@ -242,12 +248,17 @@ function preferences() {
       "cpu",
       "panel-button",
     ) +
+      '<div class="row"><label>Display name (optional)<input maxlength="32" id="displayName" placeholder="Your name" value="' +
+      esc(state.config.display_name) +
+      '"></label>' +
+      btn("saveName", "Save", "check", "secondary") +
+      "</div>" +
       toggle("learn", "Learn response style from my feedback") +
       "<p>Shorter and More detail train a small local preference model on your questions. It never modifies Qwen’s weights. Turn this off to stop applying your preferences.</p>" +
       toggle("recall", "Find related messages in other chats") +
-      "<p>Include up to one matching exchange from your last 200 completed turns. Keyword matches can be wrong. Recent messages in this chat are always used, subject to length limits.</p>" +
+      "<p>Include up to one matching exchange from your last 200 completed turns. Keyword matches can be wrong. Recent messages from this chat are usually included. Source-only requests can omit prior context.</p>" +
       toggle("auto", "Check GitHub for updates on launch") +
-      "<p>Changes save automatically. ORBIT stores chats and preferences locally in an unencrypted SQLite file in %LOCALAPPDATA%\\ORBIT.</p>" +
+      "<p>Switches save automatically. ORBIT stores chats and preferences locally in an unencrypted SQLite file in %LOCALAPPDATA%\\ORBIT.</p>" +
       btn(
         "updates",
         "Updates · v" + state.version,
@@ -349,7 +360,7 @@ function updatesPage(msg = "") {
       "</p>" +
       btn("check", "Check for updates", "refresh-cw", "secondary") +
       "</div>" +
-      '<p>Updates download directly from GitHub. No account or GitHub CLI required. ORBIT checks the SHA-256 checksum before installing.</p>' +
+      "<p>Updates download directly from GitHub. No account or GitHub CLI required. ORBIT checks the SHA-256 checksum before installing.</p>" +
       toggle("auto", "Check on launch") +
       '<details><summary>Update verification</summary><p>ORBIT checks the SHA-256 digest from GitHub. A trusted publisher key also requires a valid Ed25519 signature. Only enter a public key you verified separately.</p><label>Optional signing public key<input id="pub" value="' +
       esc(state.config.key) +
@@ -358,12 +369,34 @@ function updatesPage(msg = "") {
       "</details>",
   );
 }
+function codeBlock(text, language = "") {
+  const header = text.match(/^([a-zA-Z0-9+#.-]{1,20})[ \t]*\r?\n/);
+  if (
+    !language &&
+    header &&
+    /^(python3?|py|js|ts|typescript|javascript|json|jsx|tsx|yaml|xml|html|css|rust|go|java|c|c#|c\+\+|cpp|csharp|sh|bash|powershell|sql|php|ruby|text|plaintext|markdown|diff|kotlin|swift|r|scala|dart|lua)$/i.test(
+      header[1],
+    )
+  ) {
+    language = header[1];
+    text = text.slice(header[0].length);
+  }
+  return (
+    '<div class="snippet"><div class="snippet-bar">' +
+    esc(language || "Code") +
+    '<button data-act="copyCode">' +
+    icon("copy") +
+    "Copy code</button></div><pre><code>" +
+    esc(text.replace(/^\r?\n/, "").replace(/\r?\n$/, "")) +
+    "</code></pre></div>"
+  );
+}
 function content(s) {
   return s
     .split("\x60\x60\x60")
     .map((part, i) =>
       i % 2
-        ? "<pre><code>" + esc(part) + "</code></pre>"
+        ? codeBlock(part)
         : esc(part)
             .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
             .replace(
@@ -388,11 +421,19 @@ function assistant(text, meta = "") {
     "</div></article>"
   );
 }
+function localReference(t) {
+  if (!t.reference) return "";
+  return (
+    '<details class="local-check" open><summary>Local calculation</summary><div>' +
+    esc(t.reference) +
+    "</div><small>Check the inputs against your question. ORBIT calculates this separately from the model.</small></details>"
+  );
+}
 function renderTurn(t) {
   const actions =
     t.state === "done" &&
     !t.plan &&
-    t.model !== "quick" &&
+    state.models.includes(t.model) &&
     state.config.learn === "1"
       ? btn(
           "brief",
@@ -412,6 +453,7 @@ function renderTurn(t) {
   if (t.state === "pending") {
     return (
       question(t.question) +
+      localReference(t) +
       assistant(
         '<span id="stream"></span><div class="live" role="status"></div>',
         name(t.model),
@@ -420,8 +462,18 @@ function renderTurn(t) {
   }
   return (
     question(t.question) +
+    localReference(t) +
+    (t.code_warning
+      ? '<div class="code-warning" role="note"><strong>Check this Python example</strong>' +
+        esc(t.code_warning) +
+        "</div>"
+      : "") +
     assistant(
-      t.plan ? renderPlan(t) : content(t.answer),
+      t.plan
+        ? renderPlan(t)
+        : t.used?.includes("JSON syntax checked")
+          ? codeBlock(t.answer, "json")
+          : content(t.answer),
       name(t.model) + (t.used ? " · " + t.used : ""),
     ) +
     '<article class="actions">' +
@@ -455,8 +507,64 @@ function talking(yes) {
   $("#quick").hidden = yes;
   document.body.classList.toggle("talking", yes);
 }
+// Typeset finished responses locally. Never interpret user code or contact a CDN.
+function typeset() {
+  if (!window.katex) return;
+  const chunks =
+    /\$\$([\s\S]{1,1500}?)\$\$|\\\[([\s\S]{1,1500}?)\\\]|\\\(([^\n]{1,600}?)\\\)|(?<![\\$])\$([^$\n]{1,500})\$(?!\d)/g;
+  for (const reply of transcript.querySelectorAll(".reply")) {
+    if (reply.querySelector(".roadmap, #stream")) continue;
+    const walk = document.createTreeWalker(reply, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walk.nextNode()) {
+      const node = walk.currentNode;
+      if (!node.parentElement.closest("pre,code") && /[$\\]/.test(node.data))
+        nodes.push(node);
+    }
+    let left = 80;
+    for (const node of nodes) {
+      const parts = document.createDocumentFragment();
+      let pos = 0;
+      for (const match of node.data.matchAll(chunks)) {
+        if (left-- <= 0) break;
+        const expr = (match[1] || match[2] || match[3] || match[4]).trim();
+        if (
+          !expr ||
+          /\\(?:href|url|html|includegraphics|def|gdef|newcommand)/i.test(
+            expr,
+          ) ||
+          (match[4] && !/[\\=+*^_<>/]|^[a-zA-Z]$/.test(expr))
+        )
+          continue;
+        const displayMode = !!(match[1] || match[2]);
+        const span = document.createElement("span");
+        span.className = displayMode ? "formula block" : "formula";
+        try {
+          katex.render(expr, span, {
+            displayMode,
+            output: "mathml",
+            strict: "error",
+            trust: false,
+            maxSize: 8,
+            maxExpand: 150,
+            throwOnError: true,
+          });
+        } catch {
+          continue;
+        }
+        parts.append(node.data.slice(pos, match.index), span);
+        pos = match.index + match[0].length;
+      }
+      if (pos) {
+        parts.append(node.data.slice(pos));
+        node.replaceWith(parts);
+      }
+    }
+  }
+}
 function paint() {
   transcript.innerHTML = turns.map(renderTurn).join("");
+  typeset();
   talking(!!chat);
   renderActivity();
 }
@@ -723,6 +831,12 @@ async function action(a, id) {
     await models();
     return setup();
   }
+  if (a === "saveName") {
+    await api("profile", { name: $("#displayName").value });
+    await refresh();
+    close();
+    return notify("Profile saved on this device");
+  }
   if (a === "settings") return preferences();
   if (a === "memory") return memory();
   if (a === "bench") {
@@ -849,6 +963,13 @@ async function action(a, id) {
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]");
+  if (b?.dataset.act === "copyCode") {
+    navigator.clipboard
+      .writeText(b.closest(".snippet").querySelector("code").textContent)
+      .then(() => notify("Code copied"))
+      .catch(issue);
+    return;
+  }
   if (b) action(b.dataset.act, Number(b.dataset.id) || 0).catch(issue);
 });
 dialog.addEventListener("cancel", (e) => {

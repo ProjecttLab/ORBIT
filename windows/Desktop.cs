@@ -91,7 +91,7 @@ sealed class OrbitWindow : Form {
                         document.querySelector('#send').click();
                         let phase=0;
                         const poll=setInterval(()=>{
-                          if(phase===0 && !submitting && document.querySelector('.reply')?.textContent.includes('Hello, Aman')){
+                          if(phase===0 && !submitting && document.querySelector('.reply')?.textContent.includes('Hello!')){
                             phase=1;
                             document.querySelector('#prompt').value='I want to learn Python';
                             document.querySelector('#send').click();

@@ -46,12 +46,18 @@ class Cancellation:
                 self.socket = None
 
 
-def greeting(message):
+def greeting(message, display_name=""):
     # Only exact greetings bypass inference. Keep all substantive prompts intact.
     if re.fullmatch(
         r"(hi|hello|hey|namaste)(?:[ ,]+orbit)?[!?. ]*", message, re.IGNORECASE
     ):
-        return "Hello, Aman! What would you like to work on?"
+        return (
+            "Hello, " + display_name if display_name else "Hello"
+        ) + "! What would you like to work on?"
+    if re.search(
+        r"(?:^|[.!?]\s+)(?:just|only) acknowledge[.! ]*$", message, re.IGNORECASE
+    ):
+        return "Noted for this chat."
     return None
 
 
@@ -97,20 +103,53 @@ def installed():
         return None
 
 
-THINK_SECONDS = 90
+THINK_SECONDS = 45
+
+
+def _draft_prefix(text):
+    """Some local builds emit a planning preface in the answer channel."""
+    start = text.lstrip().lower()
+    return any(
+        key.startswith(start) or start.startswith(key)
+        for key in ("okay", "the user", "let me", "first, the user", "<think>")
+    )
 
 
 def stream(
-    model, messages, emit, stop, bench=False, *, deep=False, schema=None, phase=None
+    model,
+    messages,
+    emit,
+    stop,
+    bench=False,
+    *,
+    deep=False,
+    schema=None,
+    phase=None,
+    compact=False,
 ):
     if model not in MODELS:
         raise ValueError("Choose a supported model.")
     start, first = time.monotonic(), None
     opts = {
         "num_ctx": 4096,
-        "num_predict": 128 if bench else 2048 if deep or schema else 1024,
-        "temperature": 0 if bench else 0.2 if schema else 0.5,
+        "num_predict": 128
+        if bench
+        else 320
+        if compact
+        else 2048
+        if deep or schema
+        else 1024,
+        "temperature": 0 if bench else 0.6 if deep else 0.2 if schema else 0.3,
     }
+    # Reinforce the direct setting for 4B, which sometimes ignores think=False.
+    direct = model == "qwen3:4b" and not (deep or bench or schema)
+    if direct and messages and messages[-1]["role"] == "user":
+        last = messages[-1]
+        messages = [
+            *messages[:-1],
+            {**last, "content": last["content"] + "\n/no_think"},
+        ]
+    pending = ""
     data = {
         "model": model,
         "messages": messages,
@@ -150,6 +189,20 @@ def stream(
                 and time.monotonic() - start > STALL_SECONDS
             ):
                 raise TimeoutError()
+            if direct and first is None and (pending or text):
+                pending += text
+                if _draft_prefix(pending):
+                    if re.search(
+                        r"^\s*<think>|\bthe user (?:wants|asked|is asking|needs|has asked)\b",
+                        pending,
+                        re.IGNORECASE,
+                    ):
+                        raise ValueError(
+                            "Qwen3 4B started drafting without answering. Retry or switch to 1.7B."
+                        )
+                    if len(pending) < 80 and not item.get("done"):
+                        continue
+                text, pending = pending, ""
             if text:
                 if first is None:
                     first = time.monotonic()

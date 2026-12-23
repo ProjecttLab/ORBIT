@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from http.client import HTTPException
 
 import brain
+import ordering
+import precision
 import study
 
 
@@ -23,6 +25,7 @@ class Job:
     text: str = ""
     used: str = ""
     deep: bool = False
+    output: str = ""
     spec: dict | None = None
     plan: dict | None = None
 
@@ -93,15 +96,45 @@ class Jobs:
                     j.spec = study.detect(question)
                 if j.spec:
                     j.plan = study.guided(j.spec)
+                else:
+                    j.output = precision.contract(question)
                 j.deep = not j.spec and (
-                    mode == "deep" or (mode == "auto" and study.is_question(question))
+                    mode == "deep"
+                    or (
+                        mode == "auto"
+                        and not j.output
+                        and not precision.SHORT.search(question)
+                        and study.is_question(question)
+                    )
                 )
-                quick = None if j.spec else brain.greeting(question)
+                quick = (
+                    None
+                    if j.spec
+                    else brain.greeting(question, j.cfg.get("display_name", ""))
+                )
+                tag = "quick"
+                if not j.spec and not quick:
+                    quick = precision.calculate(question)
+                    tag = "calculator"
+                    if not quick:
+                        quick = ordering.solve(question)
+                        tag = "solver"
+                if j.output in ("json", "row"):
+                    j.deep = False
                 j.question = question
+                reference = None
+                if not (
+                    j.spec
+                    or quick
+                    or j.output
+                    or precision.ONLY_SOURCE.search(question)
+                ):
+                    reference = "\n\n".join(study.checks(question)) or None
                 j.chat, j.turn = self.store.begin(
                     chat,
                     question,
-                    "guided" if j.plan else "quick" if quick else j.cfg["model"],
+                    "guided" if j.plan else tag if quick else j.cfg["model"],
+                    reference=reference,
                 )
                 if quick or j.plan:
                     self.store.finish(
@@ -122,7 +155,7 @@ class Jobs:
         if j.turn:
             self.store.finish(
                 j.turn,
-                j.text if not j.spec or state == "done" else "",
+                j.text if not (j.spec or j.output) or state == "done" else "",
                 state,
                 j.used,
                 error,
@@ -252,11 +285,51 @@ class Jobs:
                 x
                 for x in (
                     "Deep study" if j.deep else "",
+                    "Source only" if precision.ONLY_SOURCE.search(j.question) else "",
                     "Related chat" if recall else "",
                     "Style preference" if style else "",
                 )
                 if x
             )
+
+        if (
+            not (bench or j.output or j.deep)
+            and model == "qwen3:4b"
+            and precision.SHORT.search(j.question)
+        ):
+            # 4B can stream a long planning preface even with direct mode set.
+            # A bounded answer field gives short requests a strict output path.
+            j.output = "short"
+            messages[0]["content"] += (
+                "\nRespond in a JSON object with a single field answer. Put only the final answer in that string. No analysis or preamble."
+            )
+        if j.output:
+            chunks = []
+            phase(
+                {
+                    "json": "Preparing JSON",
+                    "row": "Filling columns",
+                    "short": "Preparing short answer",
+                    "number": "Calculating",
+                }[j.output]
+            )
+            result = brain.stream(
+                model,
+                messages,
+                chunks.append,
+                j.cancel,
+                deep=j.deep,
+                schema=precision.schema(j.output, j.question),
+                compact=j.output == "short",
+                phase=phase,
+            )
+            if result and not j.cancel.is_set() and not result["truncated"]:
+                j.text = precision.formatted(
+                    j.output, "".join(chunks), j.question, reversed(messages[:-1])
+                )
+                if j.output == "json":
+                    j.used = (j.used + " · " if j.used else "") + "JSON syntax checked"
+            return result
 
         def emit(text):
             with self.lock:

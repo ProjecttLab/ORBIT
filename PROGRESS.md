@@ -1,5 +1,17 @@
 # Development report and acceptance checks
 
+## v0.4.0 · Answer quality and study checks
+
+- Three complete runs of the 12-case text suite used the default local Qwen3 1.7B model. Two additional runs used ten other questions. See [evaluation, timing, answer logs and known failures](docs/text-evaluation.md). The tools and prompts changed. The model weights did not.
+- Local arithmetic and order enumeration bypass Ollama for supported questions. The user can inspect a separate calculation for supported study examples. Python warnings cover a small set of problems. They cannot guarantee correctness.
+- The app checks number-only, JSON and templated row output. The local profile name is optional. A temporary profile created with v0.3.1 retained its note, setting and study progress after opening with v0.4.0, v0.3.1 and v0.4.0 again.
+- Browser checks cover copying code, rendering equations, preserving prices, blocking links in math, stopping a stalled request and opening a subsequent chat with real local Ollama.
+- The installer and public download checks run separately on Windows. Use [Actions](https://github.com/ProjecttLab/ORBIT/actions) for their results.
+
+## v0.3.1 · Public updater
+
+ORBIT checks the repository's public GitHub release over HTTPS without a sign-in. The integration check reads real release assets, verifies the downloaded executable checksum and checks the backup.
+
 ## v0.3.0 · Study
 
 - The Study form creates a roadmap in a new chat. Auto recognizes common learning goals, Deep study enables extended reasoning for tutoring, and Quick skips extra reasoning. SQLite stores progress with each roadmap.

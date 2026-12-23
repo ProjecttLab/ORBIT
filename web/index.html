@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css" />
     <script src="orb.js" defer></script>
     <script src="study.js" defer></script>
+    <script src="katex.min.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -46,9 +47,9 @@
           <i data-icon="settings"></i>Settings
         </button>
         <div class="profile">
-          <div class="avatar">A</div>
+          <div class="avatar">O</div>
           <div>
-            Aman
+            <div id="profileName" class="ellipsis">Local user</div>
             <div class="sub">Personal workspace</div>
           </div>
           <i data-icon="lock-keyhole"></i>
@@ -83,7 +84,7 @@
             height="480"
             aria-hidden="true"
           ></canvas>
-          <h1>Hello, <span>Aman</span></h1>
+          <h1>Hello<span id="helloName"></span></h1>
           <p>What would you like to work on?</p>
         </div>
         <div id="transcript" hidden></div>

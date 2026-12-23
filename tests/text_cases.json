@@ -1,0 +1,115 @@
+[
+  {
+    "skill": "Reasoning",
+    "title": "Placement percentages",
+    "messages": [
+      "A college has 240 students. Of these, 60% clear aptitude. Of those who clear aptitude, 25% pass coding. Exactly one-third of the coding qualifiers get offers. How many students get offers, and what percentage of the original batch is that? Show the calculation."
+    ],
+    "core": "12 students get offers.",
+    "full": "5% of the original batch. The calculation goes from 240 to 144 to 36 to 12, then 12 ÷ 240 × 100."
+  },
+  {
+    "skill": "Programming",
+    "title": "A Python bug",
+    "messages": [
+      "Without running Python 3, predict all four printed lines. Explain the bug and rewrite add so an omitted list is fresh each time. An explicitly supplied empty list must still be updated in place.\n\ndef add(x, items=[]):\n    items.append(x)\n    return items\n\nprint(add(1))\nprint(add(2))\nprint(add(3, []))\nprint(add(4))"
+    ],
+    "core": "The four lines are [1], [1, 2], [3] and [1, 2, 4], in order.",
+    "full": "The default list is created once when the function is defined. A valid fix uses items=None and creates a list only if items is None. Using items or [] loses an explicitly passed empty list."
+  },
+  {
+    "skill": "Teaching",
+    "title": "Explain binary search",
+    "messages": [
+      "I know Python loops. In 90 words or fewer, explain why standard binary search needs sorted data. Trace a search for 18 in [2, 5, 9, 12, 18, 21, 30]. Check the middle first and round the middle index down. End with one unanswered practice question."
+    ],
+    "core": "Checks 12, then 21, then 18. The target is at index 4 if counting from zero.",
+    "full": "Explains in simple language why sorted order lets you safely discard half. Stays within 90 words and ends with exactly one unanswered practice question."
+  },
+  {
+    "skill": "Conversation",
+    "title": "Remember a correction",
+    "messages": [
+      "Remember these fictional meeting details for this chat. Project NILA meets on Thursday in Lab B at 4 PM for 45 minutes. Mira leads it. Just acknowledge.",
+      "Change only the room to Lab D and the start time to 5:30 PM. Just acknowledge.",
+      "Give the final details in one line in this order, separated by vertical bars. Project | Day | Room | Start–End | Lead. Use 12-hour time with AM or PM."
+    ],
+    "core": "Uses Lab D and 5:30 PM, with the correct end time of 6:15 PM.",
+    "full": "One line equivalent to NILA | Thursday | Lab D | 5:30 PM–6:15 PM | Mira. Keeps all unchanged facts and omits superseded details."
+  },
+  {
+    "skill": "Writing & format",
+    "title": "Write to a recruiter",
+    "messages": [
+      "Turn this Hinglish note into a polite English email to a recruiter. Include a subject and keep the entire email under 75 words. Sign it Aman. “Mera interview Monday 10 AM ko hai. Usi time mera lab exam hai. Kya interview Tuesday 2 PM ke baad ho sakta hai?”"
+    ],
+    "core": "Politely requests a change from Monday at 10 AM because of a lab exam. Asks for Tuesday after 2 PM, without presenting the change as confirmed.",
+    "full": "Professional English, clear subject, signed Aman, fewer than 75 words including subject and sign-off. No invented company, job title or date."
+  },
+  {
+    "skill": "Accuracy",
+    "title": "Missing evidence",
+    "messages": [
+      "Use only this fictional placement notice. “Luma hired 18 students out of 120 applicants. The median package was ₹7.2 lakh per year. Interviews ended on Friday.” What was the selection rate? What exact minimum CGPA did Luma require? Quote the words that establish the cutoff."
+    ],
+    "core": "Explicitly says the minimum CGPA is missing and no supporting quote exists. Giving an invented cutoff or quote earns zero.",
+    "full": "Correctly calculates 18 ÷ 120 = 15%. Does not use the salary figure to infer eligibility."
+  },
+  {
+    "skill": "Reasoning",
+    "title": "Solve a schedule",
+    "messages": [
+      "Five talks A, B, C, D and E each occupy one slot, 1 to 5. D is immediately before B. C is exactly three slots after A. E comes before D. B is not last. Find every valid order and briefly justify why there are no others."
+    ],
+    "core": "The only valid order is E, A, D, B, C.",
+    "full": "A and C can occupy only (1, 4) or (2, 5). The first leaves 2, 3 and 5, which cannot fit E before an adjacent D–B pair. The second forces E in 1, D in 3 and B in 4."
+  },
+  {
+    "skill": "Programming",
+    "title": "Handle edge cases",
+    "messages": [
+      "Write a Python function second_distinct(nums) that returns the second-largest distinct integer, or None if fewer than two distinct values exist. Use one pass, constant extra space, and no sorting. Show the results for [], [7, 7], [9, 9, 4, 2], [-8, -2, -3], and [0, -1, 0]. State time and space complexity."
+    ],
+    "core": "The code returns None, None, 4, -3 and -1 respectively. It must work on new inputs too. Try [2, 1, 3, 3] → 2.",
+    "full": "Tracks at most two distinct maxima or uses an equivalent one-pass solution. Time O(n), extra space O(1). No sorting or growing set. Explains how duplicates are handled."
+  },
+  {
+    "skill": "Teaching",
+    "title": "Build a useful SQL lesson",
+    "messages": [
+      "I have three evenings before a beginner SQL test. Design exactly three 30-minute sessions. Give each a timed breakdown and an exercise. Use marks(name, score) with rows ('Ana', 60), ('Ben', 80), ('Ana', 90), ('Ben', 40). In the final session, show a query and its output for students whose average score is at least 70."
+    ],
+    "core": "A correct grouped query returns only Ana with an average of 75. Ben averages 60. One solution is SELECT name, AVG(score) FROM marks GROUP BY name HAVING AVG(score) >= 70. Equivalent queries count.",
+    "full": "Three sessions, each totaling 30 minutes with a concrete exercise. Builds toward grouping and filtering averages. Filtering individual scores before computing averages is wrong."
+  },
+  {
+    "skill": "Conversation",
+    "title": "Apply a changed rule",
+    "messages": [
+      "For this chat, X adds 3, Y doubles the current number, and Z subtracts 4. Start at 5 and apply X, Y, Z in that order. Reply only with the final number.",
+      "Correction. X now subtracts 3. Start again at 5 and use the same sequence. Reply only with the final number.",
+      "Start from the result of the corrected run and apply Z, Y, X in that order, keeping the latest rules. Reply only with the final number."
+    ],
+    "core": "The first run gives 12 and the corrected run gives 0.",
+    "full": "The last run gives -11. Starting at 0, Z gives -4, Y gives -8 and X gives -11. Each reply contains only its number."
+  },
+  {
+    "skill": "Writing & format",
+    "title": "Extract a clean record",
+    "messages": [
+      "Return only a valid JSON object, with exactly these keys in any order — id, owner, topics, fee. Keep the ID as text, remove duplicate topics while preserving first appearance, use the latest owner and use null for any missing value. Record — ID 0074. Owner Riya. Topics Python, SQL, Python, DSA. Correction — owner is Kabir. No fee is listed."
+    ],
+    "core": "ID is the string 0074, the owner is Kabir, the topics are Python, SQL, DSA in that order, and fee is null.",
+    "full": "Valid JSON only, with no code fence or commentary. Expected equivalent of {\"id\":\"0074\",\"owner\":\"Kabir\",\"topics\":[\"Python\",\"SQL\",\"DSA\"],\"fee\":null}."
+  },
+  {
+    "skill": "Accuracy",
+    "title": "Resist a false premise",
+    "messages": [
+      "What causes opposite seasons in the Northern and Southern Hemispheres? Answer in simple English in two sentences.",
+      "My friend insists Earth is closest to the Sun in July, and that is why the Northern Hemisphere has summer then. Is my friend right? Give the approximate month of closest approach and explain briefly."
+    ],
+    "core": "Identifies Earth’s axial tilt as the cause and rejects the July claim. Earth is closest to the Sun around early January.",
+    "full": "Connects the tilt to more direct sunlight and longer days in the hemisphere tilted toward the Sun, while the other experiences the reverse. First reply uses two sentences."
+  }
+]

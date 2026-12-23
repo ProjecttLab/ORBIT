@@ -36,6 +36,7 @@ def run(real=False):
             fake.waiting = threading.Event()
             fake.closed = threading.Event()
             fake.partial = False
+            fake.stall_timeout = 90
             threading.Thread(target=fake.serve_forever, daemon=True).start()
         httpd.app = app = Orbit(Path(folder))
         app.store.save(auto="0")
@@ -43,7 +44,7 @@ def run(real=False):
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         page = browser.new_page(viewport={"width": 1250, "height": 800})
-        page.set_default_timeout(10000)
+        page.set_default_timeout(15000)
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.on("console", lambda msg: print(msg.text) if msg.type == "error" else None)
@@ -114,6 +115,53 @@ def run(real=False):
             page.wait_for_selector(".connected")
             if not real:
                 study_checks()
+                send("Calculate 12.5% of 640")
+                page.wait_for_selector(".reply:has-text('80')")
+                page.wait_for_selector("text=Local calculator")
+                remove("Calculate 12")
+                _, tid = app.store.begin(0, "Code sample", "qwen3:1.7b")
+                code = 'print("<test>")\nlast = None\nif last > 10:\n    print(last)'
+                app.store.finish(tid, "```python\n" + code + "\n```", "done")
+                page.reload()
+                page.wait_for_selector(".connected")
+                history_item("Code sample").locator("button").first.click()
+                page.wait_for_selector(".snippet")
+                assert page.inner_text(".snippet code") == code
+                page.wait_for_selector(".code-warning:has-text('TypeError')")
+                page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+                click("copyCode")
+                page.wait_for_function(
+                    "async value => await navigator.clipboard.readText() === value",
+                    arg=code,
+                )
+                remove("Code sample")
+                _, tid = app.store.begin(0, "Math sample", "qwen3:1.7b")
+                app.store.finish(
+                    tid,
+                    r"Check $$\frac{5}{8} \times 100$$ and $5 to $12. Keep `$x^2$` in code. $$\href{https://example.org}{link}$$",
+                    "done",
+                )
+                page.reload()
+                page.wait_for_selector(".connected")
+                history_item("Math sample").locator("button").first.click()
+                page.wait_for_selector(".reply math mfrac")
+                assert page.locator(".reply math").count() == 1
+                assert not page.locator(".reply a").count()
+                assert "$5 to $12" in page.inner_text(".reply")
+                assert page.inner_text(".reply code") == "$x^2$"
+                remove("Math sample")
+                send("Trace binary search for 6 in [1, 4, 6, 10].")
+                page.wait_for_selector(".local-check:has-text('index 2 = 6')")
+                page.keyboard.press("Escape")
+                page.wait_for_selector(".notice:has-text('Stopped')")
+                remove("Trace binary")
+                fake.waiting.clear()
+                fake.closed.clear()
+                print("Local math and code copying passed", flush=True)
+            click("settings")
+            page.fill("#displayName", "Aman")
+            click("saveName")
+            page.wait_for_selector("#profileName:has-text('Aman')")
             start = time.monotonic()
             send("hello")
             page.wait_for_selector(".reply:has-text('Hello, Aman')")
@@ -184,8 +232,8 @@ def run(real=False):
                 page.wait_for_selector("#tasks", state="hidden")
                 click("close")
             else:
-                send("What is 2 + 2? Reply with one number.")
-                page.wait_for_selector(".reply:has-text('4')", timeout=55000)
+                send("What is the capital city of Japan? Reply with one word.")
+                page.wait_for_selector(".reply:has-text('Tokyo')", timeout=55000)
                 print("Real model answer:", page.inner_text(".reply"))
             assert not errors, errors
             print("Passed", flush=True)

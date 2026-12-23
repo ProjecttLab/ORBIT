@@ -17,13 +17,18 @@ APP = [
     "app.py",
     "jobs.py",
     "brain.py",
+    "precision.py",
+    "ordering.py",
     "store.py",
     "updates.py",
     "study.py",
+    "study_checks.py",
     "lessons.py",
     "VERSION",
 ]
 ASSETS = [
+    "katex.min.js",
+    "KATEX-LICENSE.txt",
     "app.js",
     "study.js",
     "style.css",

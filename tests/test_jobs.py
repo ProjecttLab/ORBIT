@@ -24,7 +24,7 @@ class Stall(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b'{"message":{"content":"Partial text"}}\n')
             self.wfile.flush()
         self.server.waiting.set()
-        self.connection.settimeout(6)
+        self.connection.settimeout(getattr(self.server, "stall_timeout", 6))
         try:
             if self.connection.recv(1) == b"":
                 self.server.closed.set()
@@ -89,6 +89,14 @@ class JobTests(unittest.TestCase):
         t = self.stop(generated)
         self.assertEqual((t["answer"], t["state"]), ("", "stopped"))
         self.assertNotIn("plan", t)
+
+    def test_structured_stop_does_not_leak_a_partial_record(self):
+        self.server.partial = True
+        start = self.start("Return only a valid JSON object with a name.")
+        self.assertTrue(self.server.waiting.wait(2))
+        self.assertEqual(self.app.jobs.snapshot()["jobs"][0]["text"], "")
+        turn = self.stop(start)
+        self.assertEqual((turn["answer"], turn["state"]), ("", "stopped"))
 
     def test_manage_chats_during_stall(self):
         a = self.start()

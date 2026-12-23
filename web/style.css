@@ -1096,3 +1096,88 @@ details > *:not(summary) {
     width: 100%;
   }
 }
+.profile > div:nth-child(2) {
+  min-width: 0;
+}
+.profile .avatar {
+  flex: none;
+}
+#welcome h1 {
+  overflow-wrap: anywhere;
+  padding: 0 14px;
+}
+.snippet {
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #131820;
+  margin: 8px 0;
+  white-space: normal;
+}
+.snippet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #1b222f;
+  padding: 2px 6px 2px 15px;
+  font-size: 13px;
+  color: #b0c9ff;
+}
+.snippet-bar button {
+  font-size: 12px;
+  gap: 6px;
+}
+.snippet-bar svg {
+  width: 15px;
+  height: 15px;
+}
+.snippet pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  white-space: pre;
+}
+.formula {
+  font-size: 1.1em;
+}
+.formula.block {
+  display: block;
+  overflow-x: auto;
+  padding: 8px 0;
+  color: #eaf0ff;
+}
+.formula.block math {
+  margin: 0 auto;
+}
+.local-check {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #131e2c;
+  border: 1px solid #263951;
+  border-radius: 12px;
+  font-size: 14px;
+  color: #e0eaff;
+}
+.local-check summary {
+  color: #acccff;
+  font-weight: 600;
+}
+.local-check small {
+  display: block;
+  color: #a9b6c9;
+  font-size: 12px;
+}
+.code-warning {
+  color: #ffd695;
+  border: 1px solid #614622;
+  background: #251e17;
+  border-radius: 12px;
+  font-size: 14px;
+  padding: 12px 16px;
+  margin: 0 0 18px;
+}
+.code-warning strong {
+  display: block;
+}
