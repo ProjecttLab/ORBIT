@@ -15,6 +15,10 @@ SHA = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 URL = f"https://www.python.org/ftp/python/{PY}/python-{PY}-embed-amd64.zip"
 APP = [
     "app.py",
+    "assistant.py",
+    "schedule.py",
+    "computer.py",
+    "deskfiles.py",
     "jobs.py",
     "brain.py",
     "precision.py",
@@ -30,6 +34,8 @@ ASSETS = [
     "katex.min.js",
     "KATEX-LICENSE.txt",
     "app.js",
+    "assistant.js",
+    "assistant.css",
     "study.js",
     "style.css",
     "index.html",
@@ -71,6 +77,12 @@ def windows_shell(out):
     compiler = (
         Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     )
+    speech = compiler.parent / "WPF/System.Speech.dll"
+    if not speech.is_file():
+        speech = (
+            Path(os.environ["ProgramFiles(x86)"])
+            / "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8/System.Speech.dll"
+        )
     subprocess.run(
         [
             str(compiler),
@@ -83,6 +95,8 @@ def windows_shell(out):
             "/out:" + str(out / "ORBIT.Desktop.exe"),
             "/r:System.Windows.Forms.dll",
             "/r:System.Drawing.dll",
+            "/r:" + str(speech),
+            str(ROOT / "windows" / "Assistant.cs"),
             *["/r:" + str(out / name) for name in deps],
             str(ROOT / "windows" / "Desktop.cs"),
         ],

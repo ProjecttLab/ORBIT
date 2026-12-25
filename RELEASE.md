@@ -1,12 +1,10 @@
-ORBIT 0.4.0 for Windows 10 and 11 x64
+ORBIT 1.0 brings Brain and Assistant into one Windows app. Use Auto for both, Chat for conversation and Assistant for computer tasks.
 
-- Get instant offline answers for standalone arithmetic and supported ordering puzzles. See the rules that eliminated each arrangement.
-- Inspect a separate Local calculation for supported study examples, even if the model misreads a step. Equations display offline. Use Copy code to copy a single block.
-- Ask for a number, a JSON record or a one-line column template. ORBIT checks the output format. Source-only requests skip personal memory.
-- Set your preferred display name in Settings. ORBIT now limits the initial Deep study reasoning pass to about 45 seconds before trying a direct answer.
+Try “Open Calculator then remind me in 25 minutes to take a break”. Review each step, then run the plan or save it as a routine. Familiar commands work offline. Plan with AI uses local Ollama for less familiar wording. Always check its suggestions.
 
-The [test report](https://github.com/ProjecttLab/ORBIT/blob/v0.4.0/docs/text-evaluation.md) includes remaining errors. Check important answers and generated code. This release updates the app and its local tools. The underlying Qwen models are unchanged.
+• Find files, create notes and Python projects, save a reply, organize Downloads and undo eligible moves.
+• Open supported apps, sites and Settings pages, adjust media controls, take a screenshot or check PC status.
+• Search in your browser or request live English Wikipedia excerpts with source links.
+• Dictate a draft, listen to replies and optionally enable “Hey Orbit” or tray mode under Voice & tray. Speech requires compatible Windows voices, an English recognizer and microphone access. Reminders need ORBIT running and the PC awake.
 
-On v0.3.1, open Updates → Check for updates → Download and restart. If an old updater reports a private release error, close ORBIT and run ORBIT-Setup.exe once in the same Windows account. Chats, study progress and models stay in place. No GitHub login is required.
-
-The installer is unsigned. Compare its SHA-256 with SHA256SUMS.txt before running it.
+From 0.4.0 choose Updates → Check for updates → Download and restart. For first installation on Windows 10/11 x64 use ORBIT-Setup.exe. Keep a backup of important files. The installer is unsigned. Compare its SHA-256 with SHA256SUMS.txt.

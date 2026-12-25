@@ -9,6 +9,8 @@
     <script src="orb.js" defer></script>
     <script src="study.js" defer></script>
     <script src="katex.min.js" defer></script>
+    <link rel="stylesheet" href="assistant.css" />
+    <script src="assistant.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -24,6 +26,12 @@
         <i data-icon="plus"></i>New chat<kbd>Ctrl K</kbd>
       </button>
       <nav>
+        <button data-desk="home" id="deskLink">
+          <i data-icon="audio-lines"></i>Assistant
+        </button>
+        <button data-desk="timers">
+          <i data-icon="bell"></i>Reminders<span id="dueCount"></span>
+        </button>
         <button data-act="study">
           <i data-icon="graduation-cap"></i>Study
         </button>
@@ -65,6 +73,32 @@
           title="Show sidebar"
           data-icon="panel-left"
         ></button>
+        <div id="routes" role="group" aria-label="ORBIT mode">
+          <button
+            data-route="auto"
+            aria-pressed="true"
+            title="Detect questions and commands"
+          >
+            Auto
+          </button>
+          <button
+            data-route="chat"
+            aria-pressed="false"
+            title="Only ask ORBIT Brain"
+          >
+            Chat
+          </button>
+          <button
+            data-route="assistant"
+            aria-pressed="false"
+            title="Only plan PC actions"
+          >
+            <i data-icon="audio-lines"></i>Assistant
+          </button>
+        </div>
+        <button id="wakeBadge" hidden data-desk="voice">
+          <i data-icon="radio"></i>Wake on
+        </button>
         <button class="picker" data-act="model">
           <i data-icon="cpu"></i><strong id="modelName">Qwen3</strong
           ><i data-icon="chevron-down"></i>
@@ -87,6 +121,16 @@
           <h1>Hello<span id="helloName"></span></h1>
           <p>What would you like to work on?</p>
         </div>
+        <section id="deskHome" hidden>
+          <div class="signal" aria-hidden="true">
+            <i data-icon="audio-lines"></i>
+          </div>
+          <h1>What can I <span>do for you?</span></h1>
+          <p>
+            Give a command or link steps with “then”. Review before anything
+            runs.
+          </p>
+        </section>
         <div id="transcript" hidden></div>
         <div id="entry">
           <div class="composer">
@@ -103,17 +147,47 @@
                 aria-label="Answer mode"
                 title="Auto recognizes learning goals. Deep study gives the model extra reasoning time. Quick skips extra reasoning."
               >
-                <option value="auto">Auto</option>
+                <option value="auto">Auto depth</option>
                 <option value="deep">Deep study</option>
                 <option value="quick">Quick</option>
               </select>
+              <button
+                id="planner"
+                data-desk="ai"
+                title="Translate a task into suggested commands with your local model"
+              >
+                <i data-icon="brain-circuit"></i>Plan with AI
+              </button>
               <button data-act="memory" title="Personal memory">
                 <i data-icon="brain-circuit"></i>Memory<span
                   id="memoryCount"
                 ></span>
               </button>
+              <button
+                data-desk="menu"
+                class="toolMenu"
+                title="Commands and routines"
+              >
+                <i data-icon="command"></i>Actions
+              </button>
               <span id="length"></span
               ><button
+                id="mic"
+                data-desk="mic"
+                aria-label="Dictate a message"
+                title="Dictate a message"
+              >
+                <i data-icon="mic"></i>
+              </button>
+              <button
+                id="silence"
+                hidden
+                data-desk="silence"
+                title="Stop reading aloud"
+              >
+                <i data-icon="square"></i>Quiet
+              </button>
+              <button
                 id="replace"
                 data-act="replace"
                 title="Stop this reply and send the new message"
@@ -128,6 +202,7 @@
               ></button>
             </div>
           </div>
+          <div id="deskShortcuts" hidden></div>
           <div id="quick">
             <button data-act="study">
               <i data-icon="layers"></i>Build a roadmap
@@ -152,6 +227,7 @@
       </div>
       <div id="panel"></div>
     </dialog>
+    <div id="alertBar" aria-live="polite" hidden></div>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

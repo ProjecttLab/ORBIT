@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-sealed class OrbitWindow : Form {
+sealed partial class OrbitWindow : Form {
     [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
     static extern int SetCurrentProcessExplicitAppUserModelID(string name);
     readonly WebView2 view = new WebView2();
@@ -70,7 +70,8 @@ sealed class OrbitWindow : Form {
                 if (e.Uri=="https://ollama.com/download/windows" || e.Uri=="https://cli.github.com/" ||
                     e.Uri=="https://docs.python.org/3/tutorial/" ||
                     e.Uri=="https://opendatastructures.org/ods-python/" ||
-                    e.Uri=="https://www.sqlite.org/lang_select.html")
+                    e.Uri=="https://www.sqlite.org/lang_select.html" ||
+                    System.Text.RegularExpressions.Regex.IsMatch(e.Uri,@"^https://en\.wikipedia\.org/\?curid=\d+$"))
                     Process.Start(new ProcessStartInfo(e.Uri){UseShellExecute=true});
             };
             core.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
@@ -84,9 +85,14 @@ sealed class OrbitWindow : Form {
                 if (test && value.StartsWith("test-error")) {
                     stage=value;
                 }
+                if(!test && value!="ready" && value!="restart") {AssistantMessage(value);return;}
                 if (value=="ready") {
                     if (test) {
-                        stage="Testing greeting, offline Python roadmap and progress";
+                        SetupAssistant();
+                        AssistantMessage("trayOn");
+                        if(!keepRunning || trayIcon==null || !trayIcon.Visible) {Fail("Tray setup failed");return;}
+                        AssistantMessage("trayOff");
+                        stage="Testing greeting, offline Python roadmap, progress and reviewed project creation";
                         core.ExecuteScriptAsync(@"(() => {document.querySelector('#prompt').value='hello';
                         document.querySelector('#send').click();
                         let phase=0;
@@ -99,16 +105,25 @@ sealed class OrbitWindow : Form {
                             phase=2;
                             document.querySelector('.unit[open] [data-study=mark]').click();
                           } else if(phase===2 && document.querySelector('.roadmap progress')?.value===1){
+                            phase=3;
+                            document.querySelector('#prompt').value='Create a Python project called OrbitSmoke on Desktop';
+                            document.querySelector('#send').click();
+                          } else if(phase===3 && document.querySelector('#review')){
+                            phase=4;
+                            document.querySelector('[data-desk=run]').click();
+                          } else if(phase===4 && document.querySelector('#transcript').textContent.includes('Created')){
                             clearInterval(poll); window.chrome.webview.postMessage('tested');
                           }
                         },100);})();");
                     } else {
                         timeout.Stop();
+                        SetupAssistant();
                         result=0;
                     }
                 } else if ((test && value=="tested") || (!test && value=="restart")) {
                     timeout.Stop();
                     result=0;
+                    keepRunning=false;
                     BeginInvoke(new Action(Close));
                 }
             };
@@ -119,6 +134,7 @@ sealed class OrbitWindow : Form {
     }
 
     [STAThread] static int Main(string[] args) {
+        if(args.Length==1 && args[0]=="--capture")return Capture();
         Uri url;
         if (args.Length<1 || !Uri.TryCreate(args[0],UriKind.Absolute,out url)
             || url.Scheme!="http" || url.Host!="127.0.0.1") return 2;

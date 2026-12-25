@@ -1,5 +1,26 @@
 # Development report and acceptance checks
 
+## v1.0.0 · Integrated Windows assistant
+
+Brain and Assistant share one window and the existing local database. Auto routes supported requests. The optional local planner can suggest editable text. Only a user-approved preview authorizes the stored steps. App commands and results use separate turns excluded from model context. No extra Python runtime dependency is needed.
+
+### Validation
+
+- The assistant tests use temporary folders. They cover cancellation, stale previews, repeated execution attempts, malformed proposals, missing steps, creation and export, filename restrictions, links, conflicting destinations, undo after restart, routine storage and daily reminders.
+- The Chromium assistant checks simulate the Windows message bridge and app launches. They exercise the planner editor, preview cancellation, project creation, file search and reveal, undo, routines, reminders, dictation and speech controls. A separate chat test uses a stalled server to check Stop, draft preservation, deletion and recovery.
+- With real local Qwen3 1.7B on a Linux CPU, a request for Python loop tutorials produced a YouTube search. An earlier planning prompt timed out during model loading. Another run left a placeholder in a reminder and omitted one action in a mixed-language request. The shorter prompt, validation and direct command shortcuts address those examples. A correct translation is never guaranteed. The tests also retrieved live English Wikipedia excerpts for binary search. A real-model browser check stopped a reply and answered Tokyo in a new request.
+- The [Windows release workflow](https://github.com/ProjecttLab/ORBIT/actions) runs the unit suite, builds the installer and checks installation, shortcuts, the native window, tray setup, study progress, creation of a temporary Python project, update replacement and removal. The public updater workflow verifies the new download and a v0.4.0 backup separately.
+
+### Checks that require a user device
+
+1. On Windows, dictate “Open Calculator”. The draft should remain editable with no app launch. Cancel a preview and confirm Calculator stays closed. Repeat and approve it. Try “Hey Orbit” and the tray microphone switch. Confirm the microphone is released when disabled.
+2. Select spoken replies, ask a short question and stop playback. Verify Windows language, voice and microphone availability. Check Ctrl + Alt + Space and a reminder after hiding the window. Reopen after an overdue reminder.
+3. Review a screenshot of a non-sensitive desktop, media keys, sound, battery readings and any redirected Windows folders. Check GPU and RAM use with the smaller model before trying 4B. These hardware checks are outside the automated test results.
+
+### Remaining scope
+
+Live research is limited to Wikipedia excerpts and browser searches. General browser automation, full document analysis and generation, control of arbitrary programs, model fine-tuning and always-on service installation are outside this release.
+
 ## v0.4.0 · Answer quality and study checks
 
 - Three complete runs of the 12-case text suite used the default local Qwen3 1.7B model. Two additional runs used ten other questions. See [evaluation, timing, answer logs and known failures](docs/text-evaluation.md). The tools and prompts changed. The model weights did not.

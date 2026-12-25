@@ -16,7 +16,9 @@ import webbrowser
 from pathlib import Path
 
 import brain
+import deskfiles
 import updates
+from assistant import Assistant
 from jobs import Jobs
 from store import MODELS, STYLES, Store
 
@@ -27,6 +29,8 @@ WEB = {
     "index.html": "text/html",
     "katex.min.js": "text/javascript",
     "app.js": "text/javascript",
+    "assistant.js": "text/javascript",
+    "assistant.css": "text/css",
     "study.js": "text/javascript",
     "style.css": "text/css",
     "orb.js": "text/javascript",
@@ -43,10 +47,11 @@ def field(data, name, limit):
 
 
 class Orbit:
-    def __init__(self, home, launcher=None):
+    def __init__(self, home, launcher=None, roots=None):
         self.store = Store(home / "brain.sqlite3")
         self.launcher = launcher
         self.jobs = Jobs(self.store)
+        self.assistant = Assistant(self.store, self.jobs, roots)
         self.restart = False
         self.token = secrets.token_urlsafe(32)
         bundled = ROOT / "channel.json"
@@ -74,6 +79,12 @@ class Orbit:
             return s.plans()
         if op == "study-progress":
             return s.mark(idx, data.get("index"), data.get("completed"))
+        if op == "prepare":
+            return self.assistant.prepare(
+                field(data, "message", 4000), idx, data.get("route", "auto")
+            )
+        if op.startswith("assistant-"):
+            return self.assistant.action(op.removeprefix("assistant-"), data)
         if op == "start":
             kind = data["kind"]
             return self.jobs.start(
@@ -88,13 +99,20 @@ class Orbit:
         if op == "progress":
             return self.jobs.snapshot()
         if op == "delete":
-            self.jobs.delete(idx)
+            with self.jobs.lock:
+                self.jobs.delete(idx)
+                self.assistant.found.clear()
             return {}
         if op == "check":
             return updates.release(VERSION, s.config()["key"])[0]
         if op == "install":
             with self.jobs.lock:
-                if self.jobs.installing or self.jobs.items:
+                if (
+                    self.jobs.installing
+                    or self.jobs.items
+                    or self.assistant.active
+                    or self.assistant.thinking
+                ):
                     raise ValueError(
                         "Finish or stop active tasks before restarting for an update."
                     )
@@ -163,7 +181,7 @@ def error_message(exc):
     if isinstance(exc, ValueError):
         return str(exc)[:250]
     if isinstance(exc, PermissionError):
-        return "ORBIT needs a writable folder. Move ORBIT.exe to a folder you own."
+        return "Windows denied access. Check the folder permissions and try again."
     if isinstance(exc, OSError):
         return "Could not complete the request. Check the connection, release settings or disk space."
     return "This task failed. Check the setup and try again."
@@ -265,12 +283,16 @@ def main():
     args = parser.parse_args()
     if args.smoke_test:
         with tempfile.TemporaryDirectory() as tmp:
-            app = Orbit(Path(tmp), args.launcher)
+            roots = {k: Path(tmp) / name for k, name in deskfiles.FOLDERS.items()}
+            for folder in roots.values():
+                folder.mkdir()
+            app = Orbit(Path(tmp), args.launcher, roots)
             app.store.save(auto="0")
             assert app.action("state", {})["version"] == VERSION
             assert all((ROOT / "web" / name).is_file() for name in WEB)
             if args.launcher:
                 serve(app, False, True)
+                assert (roots["desktop"] / "OrbitSmoke" / "main.py").is_file()
         return
 
     args.data.mkdir(parents=True, exist_ok=True)

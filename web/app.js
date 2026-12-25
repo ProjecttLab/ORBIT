@@ -93,6 +93,7 @@ async function api(op, data = {}) {
   return obj.value;
 }
 function name(model) {
+  if (model === "assistant") return "PC assistant";
   if (model === "guided") return "Guided roadmap";
   if (model === "calculator") return "Local calculator";
   if (model === "solver") return "Local solver";
@@ -340,7 +341,7 @@ function benchmark() {
 function updatesPage(msg = "") {
   show(
     "Updates",
-    '<div class="box"><h3>ORBIT Brain · v' +
+    '<div class="box"><h3>ORBIT · v' +
       state.version +
       "</h3><p>" +
       esc(state.repo) +
@@ -469,15 +470,18 @@ function renderTurn(t) {
         "</div>"
       : "") +
     assistant(
-      t.plan
-        ? renderPlan(t)
-        : t.used?.includes("JSON syntax checked")
-          ? codeBlock(t.answer, "json")
-          : content(t.answer),
+      t.model === "assistant"
+        ? Desk.result(t)
+        : t.plan
+          ? renderPlan(t)
+          : t.used?.includes("JSON syntax checked")
+            ? codeBlock(t.answer, "json")
+            : content(t.answer),
       name(t.model) + (t.used ? " · " + t.used : ""),
     ) +
     '<article class="actions">' +
     (t.answer ? btn("copy", "Copy", "copy", "", t.id) : "") +
+    (t.answer && !t.plan ? Desk.listenButton(t.id) : "") +
     actions +
     (t.used?.includes("Deep study") && t.state === "done"
       ? btn("simplify", "Simplify", "layers", "", t.id) +
@@ -506,6 +510,7 @@ function talking(yes) {
   $("#welcome").hidden = yes;
   $("#quick").hidden = yes;
   document.body.classList.toggle("talking", yes);
+  Desk.sync();
 }
 // Typeset finished responses locally. Never interpret user code or contact a CDN.
 function typeset() {
@@ -513,7 +518,7 @@ function typeset() {
   const chunks =
     /\$\$([\s\S]{1,1500}?)\$\$|\\\[([\s\S]{1,1500}?)\\\]|\\\(([^\n]{1,600}?)\\\)|(?<![\\$])\$([^$\n]{1,500})\$(?!\d)/g;
   for (const reply of transcript.querySelectorAll(".reply")) {
-    if (reply.querySelector(".roadmap, #stream")) continue;
+    if (reply.querySelector(".roadmap, #stream, .pc-report")) continue;
     const walk = document.createTreeWalker(reply, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walk.nextNode()) {
@@ -707,6 +712,7 @@ async function syncJobs() {
     if (changed) {
       await Promise.all([refresh(), loadTurns()]);
       if (n !== serial) return;
+      if (finished.some((j) => j.chat === chat)) Desk.maybeSpeak();
       const tool = data.tool;
       if (tool && finished.some((j) => j.id === tool.id)) {
         await models();
@@ -755,6 +761,20 @@ async function ask({
     page = view;
   submitting = true;
   try {
+    if (
+      !plan &&
+      !fresh &&
+      Desk.route !== "chat" &&
+      message === promptBox.value.trim()
+    ) {
+      const preview = await api("prepare", {
+        message,
+        route: Desk.route,
+        id: old,
+      });
+      if (view !== page || old !== chat || dialog.open) return;
+      if (!preview.chat) return Desk.preview(preview, message);
+    }
     const start = await api("start", {
       kind: "ask",
       message,
@@ -778,6 +798,7 @@ async function ask({
     await syncJobs();
     if (view === page) {
       await loadTurns(true);
+      if (start.quick && chat === start.chat) Desk.maybeSpeak();
       if (!dialog.open) promptBox.focus();
     }
   } finally {
@@ -808,7 +829,10 @@ async function action(a, id) {
       matchMedia("(max-width:820px)").matches ? "open" : "closed",
     );
   if (installing) return;
-  if (a === "study") return studyHub();
+  if (a === "study") {
+    if (Desk.route === "assistant") Desk.select("auto");
+    return studyHub();
+  }
   if (a === "simplify" || a === "practice") return followLesson(a, id);
   if (a === "tasks") return taskPage();
   if (a === "stop") return stopJob(id);
@@ -819,7 +843,7 @@ async function action(a, id) {
     return;
   }
   if (a === "send" && activeChat()) return stopJob(activeChat().id);
-  if (a === "close") return close();
+  if (a === "close" && !Desk.running) return close();
   if (a === "new" || a === "open") return openChat(id);
   if (a === "send") return ask();
   if (a === "sample") {
@@ -973,7 +997,7 @@ document.addEventListener("click", (e) => {
   if (b) action(b.dataset.act, Number(b.dataset.id) || 0).catch(issue);
 });
 dialog.addEventListener("cancel", (e) => {
-  if (installing) e.preventDefault();
+  if (installing || Desk.running) e.preventDefault();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !dialog.open && activeChat()) {
@@ -1019,7 +1043,10 @@ panel.addEventListener("change", async (e) => {
       await settings({ model: t.value });
       if (bench) benchmark();
       else setup();
-    } else if (t.type === "checkbox") {
+    } else if (
+      t.type === "checkbox" &&
+      ["learn", "recall", "auto"].includes(t.id)
+    ) {
       await settings({ [t.id]: t.checked });
       paint();
     }
@@ -1030,6 +1057,7 @@ panel.addEventListener("change", async (e) => {
 async function init() {
   await refresh();
   await syncJobs();
+  Desk.init();
   promptBox.focus();
   window.chrome?.webview?.postMessage("ready");
   await models();

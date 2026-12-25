@@ -329,14 +329,14 @@ class Store:
             if cfg["recall"] == "1" and not (strict or output):
                 candidates = db.execute(
                     """SELECT question,answer FROM turns
-                    WHERE chat<>? AND state='done' ORDER BY id DESC LIMIT 200""",
+                    WHERE chat<>? AND state='done' AND model<>'assistant' ORDER BY id DESC LIMIT 200""",
                     (chat,),
                 )
                 recall = retrieve(question, candidates)
             recent = []
             budget = max(0, 5800 - len(question) - len(notes) - len(recall))
             for q, a, plan in db.execute(
-                "SELECT t.question,t.answer,r.plan FROM turns t LEFT JOIN roadmaps r ON r.turn=t.id WHERE t.chat=? AND t.state='done' ORDER BY t.id DESC LIMIT 8",
+                "SELECT t.question,t.answer,r.plan FROM turns t LEFT JOIN roadmaps r ON r.turn=t.id WHERE t.chat=? AND t.state='done' AND t.model<>'assistant' ORDER BY t.id DESC LIMIT 8",
                 (chat,),
             ):
                 if strict and re.search(r'["“”]|\n', question):

@@ -1,8 +1,8 @@
-# ORBIT Brain · Windows x64
+# ORBIT · Windows x64
 
 **[Download the Windows installer](https://github.com/ProjecttLab/ORBIT/releases/latest/download/ORBIT-Setup.exe)** · [Releases](https://github.com/ProjecttLab/ORBIT/releases/latest)
 
-A local personal chatbot with streaming replies, searchable chats, memory, response-style learning and a built-in model benchmark. Study adds interactive roadmaps and a local tutor. Windows control, speech, file analysis and live research are future work.
+One Windows app for local chat, study and computer tasks. ORBIT Brain handles questions, memory and roadmaps. ORBIT Assistant can open apps, find files, create projects and set reminders. You review actions before they run. Built-in commands work without an AI model.
 
 ![ORBIT Brain chat window](docs/orbit.png)
 
@@ -23,7 +23,50 @@ If Start search has not updated yet, press **Win + R**, type `shell:Programs`, a
 
 A portable copy from v0.1.0 or v0.2.0 may only exist in Downloads. Starting in v0.2.1, the compatibility download named **ORBIT.exe** opens the same setup wizard when launched outside the registered install location. Complete Setup once. Start the installed copy from Start thereafter. The installer and any old standalone download can be removed from Downloads after checking the Start shortcut. Leave the copy in the installation folder in place.
 
-## Try the new chat tools
+## Use the Windows assistant
+
+Click **Assistant** in the sidebar for a new command or choose a mode above your current conversation. **Auto** recognizes supported PC tasks and passes other messages to Brain. **Chat** keeps typed messages in conversation. **Assistant** checks commands and shows help if it cannot plan one. **Actions** opens examples, reminders, routines, voice settings and recent Downloads moves.
+
+![Assistant with shortcuts, voice and routines](docs/assistant.png)
+
+1. Try **Open Calculator then remind me in 25 minutes to take a break**. Check both steps in **Review actions** and click **Run 2 steps**. Use **Cancel** to change your request. A preview expires after three minutes and only works once.
+2. Choose **Save routine** from a preview to keep a sequence. **Routines → Review** creates a fresh preview each time. A request can have up to six steps. Use “then” to separate them. Stop skips remaining steps. It cannot reverse finished actions or interrupt every Windows call.
+3. For other wording, click **Plan with AI**, enter the task and select **Suggest commands**. ORBIT tries its built-in commands first. For unfamiliar requests it sends only that task to your local Ollama model. You can stop it while it works. Edit the suggestion and verify the names, times and number of steps before approving. AI can omit or invent details. The model cannot run a command itself.
+
+| Try typing | What happens after approval |
+| --- | --- |
+| Open VS Code then open GitHub | Launches an installed app and opens a website in your browser. Actions lists the supported apps. |
+| Find my resume in Documents | Searches file names. Click Show beside a numbered match to select it in Explorer. |
+| Create a Python project called First on Desktop | Creates a folder with main.py and README.md. Running Python is up to you. |
+| Explain Python functions and create a practice file on my desktop | Creates practice.py and then sends the question to Brain. One Brain question can accompany a plan. It runs last. |
+| Save last reply as Revision.md in Documents | Copies your most recent completed Brain answer from the current chat. |
+| Create a note called Ideas containing Build a website in Documents | Writes a new text note. |
+| Organize my Downloads | Shows eligible files and category folders. After a move, open Actions → Review undo. |
+| Remind me daily at 7 PM to practise SQL | Schedules a daily reminder. Reminders has Done, Snooze and Remove controls. |
+| Calculator kholo aur 15 minute baad mujhe paani peene ki yaad dilao | Recognizes a limited typed Hindi-English shortcut for opening an app and setting a reminder. |
+| Research binary search | Sends the topic to English Wikipedia and shows up to three introductory excerpts and links. This requires internet access. |
+| Search YouTube for Python loops | Opens a search in your browser. Google, GitHub and Wikipedia searches are also supported. |
+| System status | Shows time and disk space, with RAM and battery when available. |
+| Open Bluetooth settings | Opens a Windows page for you to review. You control the setting. |
+| Volume down | Sends one media key. Also try Toggle mute or Next track. |
+| Take a screenshot | Saves a PNG of the primary screen, including visible private information, in Pictures. |
+
+### Voice and reminders
+
+- Use the microphone button, speak and check the editable draft before sending. Windows needs microphone access for desktop apps and a compatible English speech recognizer. Use Windows language settings to add the speech component if needed. **Listen** reads an individual reply with a Windows voice. Spoken output is limited to the first 2,200 characters and skips fenced code.
+- Under **Assistant → Voice & tray**, turn on spoken replies or **Hey ORBIT** if desired. Wake mode uses the microphone locally while enabled. Say “Hey Orbit”, wait for the chime and speak. It does not send a message automatically. The tray menu can turn the microphone off.
+- Select **Keep running when closed** if you want to hide the window and keep reminders active. Double-click the tray icon or use **Ctrl + Alt + Space** if available to return. Right-click the icon to exit. Voice and tray choices reset on exit. There is no automatic startup.
+- The computer must be awake with ORBIT running for timely reminders. Notifications can be delayed by several seconds or suppressed by Windows settings. Overdue reminders appear when you return. Use a separate alarm for time-critical needs.
+
+### Boundaries and privacy
+
+The assistant supports a fixed set of actions. It cannot run arbitrary terminal instructions, send messages, make purchases, delete user files, read arbitrary webpages or automate clicks inside other apps. The chat model does not operate your computer. Voice recognition and output depend on the installed Windows speech components.
+
+File operations use Desktop, Documents, Pictures and Downloads. Search checks up to 20,000 entries, six subfolder levels and 25 results per search, with a six-second budget. Downloads organization previews up to 60 eligible top-level files per batch. It skips executables, shortcuts, links, unsupported names and conflicts. Undo tracks the last ten batches and skips changed or conflicting files. It may leave empty folders. New files use exclusive creation. Keep backups. Some redirected or cloud-only folders may be skipped. Windows and OneDrive may sync files you save to a synced folder.
+
+Commands, paths, results, routines, reminders and undo records can contain personal information. ORBIT stores them locally. Deleting a chat does not reverse actions or clear the separate routines, reminders and undo records. PC action reports are excluded from Brain context and cross-chat retrieval. Approved browser searches and live lookups send the displayed query to the selected service. Screenshots are saved locally and are not sent to the model.
+
+## Try the chat tools
 
 - **Settings → Display name** personalizes the greeting for this Windows account. Leave it blank for a neutral greeting. Existing chats keep their original text.
 - Try `Calculate (12.5 + 7.5) / 4` or `What is 7.5% of 240?`. The **Local calculator** handles standalone arithmetic with parentheses, +, −, × and ÷, including fractions. It uses exact rational arithmetic and never executes input as Python.
@@ -46,7 +89,7 @@ In **Auto**, ask “I want to learn Python in 30 days, 45 minutes a day.” To s
 - **Beginner Python, DSA and SQL** open immediately from local lessons. Read the example, predict the output, do the exercise and try the self-check before clicking **Show answer**. Python ends with a study tracker. DSA uses Python examples for placement practice. SQL uses SQLite. Reading links open in your browser only when clicked. ORBIT displays code as text. You need your own interpreter or database to run it.
 - **Mark complete** saves a step. Go back to **Study → Your roadmaps** to continue. Click a completed step and **Undo completion** to revisit it. Deleting a chat also deletes its roadmaps and progress.
 - **Teach me** and **Quiz me** use local Ollama. **Auto** recognizes common English learning goals and study questions. Choose **Deep study** for a detailed explanation on demand or **Quick** for normal chat without extended reasoning. **Simplify** asks for an easier example. If ORBIT misreads your topic or schedule, use the Study form.
-- **Other topics and levels** use local Qwen3 to draft two to six stages. ORBIT checks the structure and rejects missing fields, repeated titles and some repeated answers. These checks cannot establish factual accuracy. Check important facts with a textbook or official documentation. ORBIT does not browse the web or train the model on these sessions.
+- **Other topics and levels** use local Qwen3 to draft two to six stages. ORBIT checks the structure and rejects missing fields, repeated titles and some repeated answers. These checks cannot establish factual accuracy. Check important facts with a textbook or official documentation. Study uses local information and does not train the model on these sessions.
 - Deep study can take minutes. ORBIT skips private reasoning text and streams the answer. If reasoning reaches 900 thinking chunks or about 45 seconds before any answer, ORBIT retries once in direct mode. This limit applies to reasoning only. Direct 4B chat also asks Qwen to skip planning. ORBIT interrupts some recognizable planning prefaces that would otherwise appear as an answer. This check can miss drafts or interrupt a legitimate answer with the same wording. For short 4B requests, ORBIT uses a structured answer limited to 320 tokens and waits for it to finish before display. Use **Stop** or **Esc** to cancel.
 
 ## Chat controls
@@ -55,7 +98,7 @@ In **Auto**, ask “I want to learn Python in 30 days, 45 minutes a day.” To s
 - Click **Stop** or press **Esc** in the chat to cancel a reply, including before the first word. Partial ordinary chat text stays visible and is excluded from future context. Incomplete structured replies are discarded. To replace a running request, type a new one and click **Send instead**.
 - Open another chat, search, edit memories or change settings while a reply is running. Drafts stay in memory as you switch. The status at the top opens **Active tasks**. It lets you stop a background reply, queued question, benchmark or download. ORBIT runs one Ollama task at a time to conserve memory.
 - To delete a chat, click **… → Delete chat → Delete chat**. Deleting the active chat cancels its request. Other chats continue. Deleting chats does not erase separate memory notes. There are no file attachments in this version.
-- Close the app window to cancel pending work and stop the packaged local service. If Ollama stops sending data for 45 seconds during a chat, ORBIT offers Retry. If Ollama itself is still loading a model, it may take time to free resources after cancellation.
+- Exit the app, using the tray menu if enabled, to cancel pending work and stop the packaged local service. If Ollama stops sending data for 45 seconds during a chat, ORBIT offers Retry. If Ollama itself is still loading a model, it may take time to free resources after cancellation.
 
 ## What learns from you
 
@@ -82,6 +125,10 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | launcher/main.go | Small Windows bootstrap that extracts the bundled Python runtime into a folder named by its build hash. It starts Python and exits so updates can replace the launcher. |
 | launcher/setup_windows.go | Checks the current user’s installation path and starts the embedded installer for unregistered copies. |
 | app.py | Local-only HTTP server, random session token, input limits, per-request dispatch and desktop lifetime. |
+| assistant.py and web/assistant.js | Command parsing, optional local planning, confirmation, action results and the assistant controls. |
+| deskfiles.py and computer.py | Known folders, bounded search, file operations, supported apps, media keys, PC status and live Wikipedia queries. |
+| schedule.py | Local routines, reminders and undo history. |
+| windows/Assistant.cs | Windows speech, wake phrase, tray icon, keyboard shortcut and capture. |
 | jobs.py | One model worker with a queue, live per-chat progress and individual cancellation. |
 | windows/ | WinForms shell, WebView2 integration, icon and per-user installer. |
 | web/ | HTML, CSS, offline JavaScript, procedural planet and licensed Lucide icons and bundled KaTeX (see web/KATEX-LICENSE.txt). Model output is escaped before display. |
@@ -99,11 +146,11 @@ A prompt travels from the window to the authenticated loopback server. Guided ro
 
 ## Develop and publish
 
-Run from source with Python 3.11+ using `python app.py`. Source mode opens your browser and runs until interrupted in the terminal. Run `python -m unittest discover -s tests -v` to test. Optional browser checks use Playwright with Chromium. Run `python tests/ui_check.py` against a stalled test server, or add `--real` with Ollama and Qwen3 1.7B installed.
+Run from source with Python 3.11+ using `python app.py`. Source mode opens your browser and runs until interrupted in the terminal. Run `python -m unittest discover -s tests -v` to test. Optional browser checks use Playwright with Chromium. Run `python tests/ui_check.py` against a stalled test server, or add `--real` with Ollama and Qwen3 1.7B installed. Run `python tests/assistant_ui.py` to exercise the assistant in Chromium with temporary folders and a simulated Windows bridge.
 
 On Windows x64 with Go 1.23+, .NET Framework 4.8, Inno Setup 6 and WebView2 Runtime, run `python tools/build.py`. Builds use the official embedded Python distribution and WebView2 SDK with pinned SHA-256 hashes. The outputs are dist/ORBIT.exe, dist/ORBIT-Setup.exe and dist/SHA256SUMS.txt. Python and WebView2 license files are in the extracted runtime. Only packaged Windows builds install updates.
 
-To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 0.4.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
+To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 1.0.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
 
 On launch the app checks for a newer stable version if enabled. Manual checks show connection errors. **Download and restart** downloads only from the fixed public repository and checks the GitHub-reported SHA-256 checksum. The previous launcher is kept next to the new one as ORBIT.previous.exe. If restart fails, exit ORBIT and restore that file as ORBIT.exe. Back up the database before major upgrades. Future schema migrations must account for rollback.
 
