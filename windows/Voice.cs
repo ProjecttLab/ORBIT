@@ -311,7 +311,7 @@ sealed partial class OrbitWindow {
         else if(value=="cancelEnhance" && workMode=="enhance") {
             StopWorker();Indicator("off");SendOptions();ResumeWake();
         } else if(value=="enhanceOn" || value=="enhanceOff") {
-            if(InstallingSpeech || voiceState=="dictating" || useWindows)return;
+            if(InstallingSpeech || voiceState=="dictating" || useWindows)return true;
             if(value=="enhanceOn" && !EnhancedReady()) {
                 retryVoice.Stop();
                 StartWorker("enhance");
