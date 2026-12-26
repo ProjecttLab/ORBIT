@@ -24,14 +24,34 @@ def exercise(engine, samples):
     assert events[-3:] == [("dictation", "open calculator"), ("idle",), ("armed",)], (
         events
     )
+    events.clear()
+    speak("combined.pcm")
+    assert ("woke",) in events and ("dictation", "open calculator") in events, events
+    assert events[-1] == ("armed",), events
     print(
-        "Verified near miss, wake phrase, command and rearming using synthetic audio."
+        "Verified near miss, wake phrase, combined command and rearming using synthetic audio."
     )
 
 
 if __name__ == "__main__":
     decoder = voice.Vosk()
     try:
-        exercise(decoder, Path(__file__).parent / "speech")
+        samples = Path(__file__).parent / "speech"
+        exercise(decoder, samples)
+        neural = voice.Moonshine()
+        events = []
+        session = voice.Session(decoder, False, lambda *x: events.append(x), neural)
+        pcm = bytes(16000) + (samples / "lesson.pcm").read_bytes() + bytes(96000)
+        for i in range(0, len(pcm), 3200):
+            if not session.block(pcm[i : i + 3200]):
+                break
+        assert any(x[0] == "partial" for x in events), events
+        assert ("refining",) in events, events
+        assert any(
+            x[0] == "dictation" and "python" in x[1].lower() and "list" in x[1].lower()
+            for x in events
+        ), events
+        assert any(x[0] == "alternate" for x in events), events
+        print("Verified enhanced offline model and transcript comparison", events[-3:])
     finally:
         decoder.close()

@@ -1,9 +1,11 @@
-ORBIT 1.2.0 for Windows 10 and 11 x64
+ORBIT 1.3.0 for Windows 10 and 11 x64
 
-**Start with Windows** is now directly in Settings. Turn it on after updating if it was off. A new interactive installation selects startup by default. You can uncheck it. ORBIT opens in the tray after you sign in. The microphone remains a separate choice under Voice & startup.
+**Live offline dictation.** See the current words as you speak. Pause briefly between phrases and pause longer to finish. You have up to one minute per draft. Recognition never sends a message or runs a command on its own.
 
-**Faster answers.** Auto spends less time on routine questions. ORBIT can handle more calculations, introductory programming questions and search traces locally. For other questions it can start loading your installed model while you type, without sending the draft. Choose Deep study for longer reasoning. Speed depends on your PC and the model.
+**Wake and speak.** Try “Hey Orbit, open Calculator” in one breath. If ORBIT misses you, pause after “Hey Orbit” for the chime or press Ctrl + Alt + M to bypass wake detection.
 
-**Update** using Download and restart, or exit ORBIT from the tray and run ORBIT-Setup.exe. Your chats, models and previous startup choice are kept. The installed version shown in Windows refreshes on launch.
+**Optional Enhanced English.** Open Settings → Voice & startup and enable Enhanced English · Moonshine. This adds an offline second pass for short phrases. Download size is about 133 MB plus the 55 MB standard pack if missing. The first setup can take several minutes. Afterward, speech stays on your computer. Wake listening is a separate switch.
 
-The installer is unsigned. Windows may show an unknown publisher warning. Check SHA256SUMS.txt before installing.
+The two passes can disagree. Open Voice & tray → Compare alternate transcript to review the other wording when available. Check names, numbers and commands before sending.
+
+Update from 1.2.0 using Download and restart. For a fresh installation use ORBIT-Setup.exe. Windows may show an unknown publisher warning. The installer is unsigned. See SHA256SUMS.txt.

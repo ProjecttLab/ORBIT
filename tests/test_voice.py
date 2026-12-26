@@ -80,6 +80,160 @@ class VoiceTests(unittest.TestCase):
         self.assertFalse(single.block(b"test"))
         self.assertEqual(self.events[-1], ("idle",))
 
+    def test_combined_command_needs_aligned_audio(self):
+        self.engine.next = True, "hey orbit open calculator"
+        self.engine.tail_bytes = 3210
+        self.session.block(bytes(3200))
+        self.assertEqual(self.events, [("armed",)])
+        self.session.block(bytes(3200))
+        self.assertIn(("dictation", "open calculator"), self.events)
+        self.assertEqual(self.events[-1], ("armed",))
+        self.assertFalse(self.session.recent)
+
+    def test_live_revision_and_pause(self):
+        self.session.switch("dictate")
+        for result in [
+            (False, "explain pie"),
+            (False, "explain python"),
+            (True, "explain python loops"),
+        ]:
+            self.engine.next = result
+            self.session.block(b"test")
+        self.assertFalse(any(m[0] == "dictation" for m in self.events))
+        self.engine.next = False, ""
+        for _ in range(5):
+            self.session.block(b"test")
+        self.engine.next = True, "with an example"
+        self.session.block(b"test")
+        self.engine.next = False, ""
+        for _ in range(9):
+            self.session.block(b"test")
+        self.assertIn(("partial", "explain python"), self.events)
+        self.assertEqual(
+            self.events[-3], ("dictation", "explain python loops with an example")
+        )
+
+    def test_minute_limit(self):
+        self.session.switch("dictate")
+        self.engine.next = False, "a long question"
+        for _ in range(600):
+            self.session.block(b"x")
+        self.assertEqual(self.events.count(("partial", "a long question")), 1)
+        self.assertEqual(self.events[-3], ("dictation", "a long question"))
+
+    def test_command_spelling(self):
+        self.assertEqual(
+            voice.draft("open v s code then open git hub"),
+            "open VS Code then open GitHub",
+        )
+        self.assertEqual(
+            voice.draft("write about a note pad"), "write about a note pad"
+        )
+
+    def test_two_pass_private_review(self):
+        clips = []
+
+        def refine(audio):
+            clips.append(audio)
+            return "Explain what recursion means."
+
+        session = voice.Session(self.engine, True, self.emit, refine)
+        self.engine.next = True, "hey orbit"
+        session.block(b"private before wake")
+        self.engine.next = True, "explain what reduction means"
+        session.block(b"only this")
+        self.assertEqual(clips, [b"only this"])
+        self.assertIn(("alternate", "explain what reduction means"), self.events)
+        self.assertEqual(
+            self.events[-3:],
+            [("dictation", "Explain what recursion means."), ("idle",), ("armed",)],
+        )
+        self.assertFalse(session.clips or session.audio)
+
+    def test_failed_refinement_keeps_first_draft(self):
+        def fail(audio):
+            raise RuntimeError("failed")
+
+        self.engine.next = True, "what is a compiler"
+        for refine in (
+            fail,
+            lambda _: "",
+            lambda _: "a " * 25,
+            lambda _: "sure sure sure sure sure",
+        ):
+            self.events.clear()
+            session = voice.Session(self.engine, False, self.emit, refine)
+            self.assertFalse(session.block(bytes(3200)))
+            self.assertEqual(self.events[-2], ("dictation", "what is a compiler"))
+            self.assertNotIn("alternate", [event[0] for event in self.events])
+
+    def test_skip_neural_on_silence_and_known_shortcuts(self):
+        decoder = voice.Moonshine.__new__(voice.Moonshine)
+        self.assertEqual(decoder(bytes(32000)), "")
+        self.assertEqual(decoder(b"\x00\x40" * 16 * voice.RATE), "")
+        self.engine.next = True, "open calculator"
+        session = voice.Session(
+            self.engine, False, self.emit, lambda _: self.fail("shortcut")
+        )
+        self.assertFalse(session.block(bytes(3200)))
+        self.assertNotIn(("refining",), self.events)
+
+    def test_protect_numbers_negation_and_conflicts(self):
+        for first, other in [
+            ("remind me in 15 minutes", "Remind me in 50 minutes."),
+            ("do not send", "Do send"),
+            ("don't close the window", "Close the window."),
+        ]:
+            self.assertTrue(voice.protect_original(first, other, 0.1))
+        self.assertTrue(
+            voice.protect_original(
+                "meet me at the library", "We have an early train.", 0.98
+            )
+        )
+        self.assertFalse(
+            voice.protect_original(
+                "tell me about python", "Tell me about Python.", 0.98
+            )
+        )
+
+    def test_guard_preserves_both_choices(self):
+        self.engine.next = True, "remind me in 15 minutes"
+        session = voice.Session(
+            self.engine, False, self.emit, lambda _: "Remind me in 50 minutes."
+        )
+        session.block(bytes(3200))
+        self.assertEqual(
+            self.events[-3:],
+            [
+                ("alternate", "Remind me in 50 minutes."),
+                ("dictation", "remind me in 15 minutes"),
+                ("idle",),
+            ],
+        )
+
+    def test_refined_duration_and_spelling(self):
+        self.assertEqual(
+            voice.draft("Remind me in Twenty Five minutes."), "Remind me in 25 minutes."
+        )
+        self.assertEqual(voice.draft("Open Git Hub."), "Open GitHub.")
+
+    def test_missing_enhanced_archive_contents(self):
+        def archive(url, sha, path, prev, limit):
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("sherpa_onnx/../../outside", "invalid")
+            return path.stat().st_size
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("voice.BASE", Path(tmp)),
+            patch("voice.ENHANCED", Path(tmp) / "test"),
+            patch("voice.install"),
+            patch("voice.download", side_effect=archive),
+        ):
+            with self.assertRaisesRegex(ValueError, "Unexpected path"):
+                voice.install_enhanced()
+            self.assertFalse(list(Path(tmp).iterdir()))
+
     def test_no_old_draft(self):
         self.session.switch("dictate")
         self.session.block(b"discard me")

@@ -88,6 +88,21 @@ def run():
             page.click("#wakeBadge")
             page.wait_for_selector("#voiceStart")
             snap("voice")
+            desk("enhance")
+            assert page.evaluate("bridgeMessages.at(-1)==='enhanceOn'")
+            page.evaluate("testVoice('voiceState:enhance');testVoice('download:95')")
+            assert "95" in page.inner_text("#voiceInfo")
+            desk("cancelVoice")
+            assert page.evaluate("bridgeMessages.at(-1)==='cancelEnhance'")
+            page.evaluate(
+                "testVoice('voiceState:off');testVoice('options:0,0,0,0,1,1,0,1,0,1,1')"
+            )
+            assert (
+                page.locator("[data-desk=enhance]").get_attribute("aria-checked")
+                == "true"
+            )
+            desk("enhance")
+            assert page.evaluate("bridgeMessages.at(-1)==='enhanceOff'")
             desk("testMic")
             assert page.evaluate("bridgeMessages.includes('testMic')")
             page.evaluate("testVoice('voiceState:meter');testVoice('level:72')")
@@ -110,9 +125,20 @@ def run():
             assert "Listening" in page.inner_text("#voiceTitle")
             snap("armed")
             page.evaluate(
-                "testVoice('heardWake');testVoice('voiceState:dictating');testVoice('listen');testVoice('dictation:open calculator');testVoice('idle');testVoice('voiceState:armed')"
+                "testVoice('heardWake');testVoice('voiceState:dictating');testVoice('listen');testVoice('partial:open cal')"
             )
+            assert "open cal" in page.inner_text("#voicePreview")
+            assert not page.input_value("#prompt")
+            page.evaluate(
+                "testVoice('refining');testVoice('alternate:the calculator');testVoice('dictation:open calculator');testVoice('idle');testVoice('voiceState:armed')"
+            )
+            assert page.locator("#voicePreview").is_hidden()
             assert page.input_value("#prompt") == "open calculator"
+            page.click("#wakeBadge")
+            page.click("#firstPass summary")
+            assert page.inner_text("#firstText") == "the calculator"
+            desk("original")
+            assert page.input_value("#prompt") == "the calculator"
             assert not page.locator("#review").count()
             launch.assert_not_called()
             page.evaluate(

@@ -16,6 +16,12 @@ sealed partial class OrbitWindow {
     readonly Timer retryVoice=new Timer();
     Process worker;
     bool readAloud, talkRegistered, locked, suspended, pausedForSpeech, useWindows;
+    bool enhanced;
+    bool InstallingSpeech { get { return workMode=="install" || workMode=="enhance"; } }
+    bool EnhancedReady() {
+        return PackReady() && File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ORBIT","Speech","moonshine-en-1","ready"));
+    }
     int attempts;
     string workMode="";
     string voiceState="off";
@@ -79,7 +85,7 @@ sealed partial class OrbitWindow {
     string Bit(bool value) {return value?"1":"0";}
     void SendOptions() {
         Send("options:"+String.Join(",",Bit(StartsAtLogin()),Bit(keepRunning),Bit(wakeEnabled),
-            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows())));
+            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows()),Bit(enhanced),Bit(EnhancedReady())));
         Send("voiceState:"+voiceState);
     }
 
@@ -101,6 +107,7 @@ sealed partial class OrbitWindow {
             readAloud=Option("Read");
             useWindows=Option("Windows");
             wakeEnabled=Option("Wake");
+            enhanced=Option("Enhanced") && EnhancedReady();
         } catch(Exception) {Send("error:Could not read voice preferences.");}
         retryVoice.Tick+=(s,e)=>{retryVoice.Stop();ResumeWake();};
         SystemEvents.SessionSwitch+=SessionChanged;
@@ -130,7 +137,7 @@ sealed partial class OrbitWindow {
     }
 
     void PowerState() {
-        if(workMode=="install")return;
+        if(InstallingSpeech)return;
         retryVoice.Stop();
         ReleaseMic();
         StopWorker();
@@ -169,15 +176,16 @@ sealed partial class OrbitWindow {
     }
 
     void StartWorker(string mode) {
-        if(closing || test || (locked || suspended) && mode!="install")return;
+        if(closing || test || (locked || suspended) && mode!="install" && mode!="enhance")return;
         retryVoice.Stop();
         StopWorker();
         ReleaseMic();
-        Indicator(mode=="install"?"install":mode=="meter"?"meter":"loading");
+        Indicator((mode=="install" || mode=="enhance")?mode:mode=="meter"?"meter":"loading");
         try {
             string dir=AppDomain.CurrentDomain.BaseDirectory;
+            string extra=enhanced && (mode=="wake" || mode=="dictate")?" --enhanced":"";
             var p=new Process();
-            p.StartInfo=new ProcessStartInfo(Path.Combine(dir,"python.exe"),"-I -u -X utf8 voice.py "+mode) {
+            p.StartInfo=new ProcessStartInfo(Path.Combine(dir,"python.exe"),"-I -u -X utf8 voice.py "+mode+extra) {
                 WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true,
                 RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8
@@ -199,6 +207,25 @@ sealed partial class OrbitWindow {
     }
 
     void WorkerMessage(string msg) {
+        if(msg=="enhancing") {Indicator("enhance");return;}
+        if(msg=="enhanced" || (msg=="installError" && workMode=="enhance")) {
+            StopWorker();
+            bool ok=msg=="enhanced" && EnhancedReady();
+            enhanced=ok;
+            SaveOption("Enhanced",ok);
+            Indicator("off");
+            SendOptions();
+            ResumeWake();
+            Send(ok?"notice:Enhanced English is ready.":"notice:Enhanced setup failed. Check internet and disk space, then try again.");
+            return;
+        }
+        if(msg=="fallback") {
+            enhanced=false;
+            SaveOption("Enhanced",false);
+            SendOptions();
+            Send("notice:Could not load Moonshine. Using standard speech.");
+            return;
+        }
         if(msg=="installed") {
             StopWorker();
             if(!PackReady()){VoiceFault("The voice pack was not saved. Try again.",false);return;}
@@ -210,12 +237,12 @@ sealed partial class OrbitWindow {
         else if(msg=="listen") {Indicator("dictating"); Send("listen");}
         else if(msg=="woke") {BringBack();Send("heardWake");SystemSounds.Asterisk.Play();}
         else if(msg.StartsWith("level:")) {attempts=0; Send(msg);}
-        else if(msg.StartsWith("tested:") || msg.StartsWith("dictation:") || msg.StartsWith("notice:") ||
+        else if(msg=="refining" || msg.StartsWith("alternate:") || msg.StartsWith("partial:") || msg.StartsWith("tested:") || msg.StartsWith("dictation:") || msg.StartsWith("notice:") ||
                 msg.StartsWith("download:") || msg=="idle") Send(msg);
     }
 
     void ResumeWake() {
-        if(!wakeEnabled || closing || locked || suspended || pausedForSpeech || workMode=="install")return;
+        if(!wakeEnabled || closing || locked || suspended || pausedForSpeech || InstallingSpeech)return;
         if(useWindows) Mic(true);
         else if(PackReady()) StartWorker("wake");
         else VoiceFault("The offline voice pack is missing. Choose Download & enable to restore it.",false);
@@ -237,7 +264,7 @@ sealed partial class OrbitWindow {
     }
 
     void BeginDictation() {
-        if(workMode=="install" || locked || suspended)return;
+        if(InstallingSpeech || locked || suspended)return;
         if(pausedForSpeech || (voice!=null && voice.State==System.Speech.Synthesis.SynthesizerState.Speaking)) {
             pausedForSpeech=false;
             if(voice!=null)voice.SpeakAsyncCancelAll();
@@ -251,7 +278,7 @@ sealed partial class OrbitWindow {
     }
 
     void SilenceForPlayback() {
-        if(workMode=="install")return;
+        if(InstallingSpeech)return;
         pausedForSpeech=wakeEnabled;
         StopWorker();
         ReleaseMic();
@@ -281,7 +308,19 @@ sealed partial class OrbitWindow {
             else {SetWake(false,false); StartWorker("install");}
         } else if(value=="windowsWake") SetWake(true,true);
         else if(value=="disableWake") StopWake();
-        else if(value=="dictate") BeginDictation();
+        else if(value=="cancelEnhance" && workMode=="enhance") {
+            StopWorker();Indicator("off");SendOptions();ResumeWake();
+        } else if(value=="enhanceOn" || value=="enhanceOff") {
+            if(InstallingSpeech || voiceState=="dictating" || useWindows)return;
+            if(value=="enhanceOn" && !EnhancedReady()) {
+                retryVoice.Stop();
+                StartWorker("enhance");
+            } else {
+                enhanced=value=="enhanceOn";
+                SaveOption("Enhanced",enhanced);
+                StopWorker();Indicator("off");SendOptions();ResumeWake();
+            }
+        } else if(value=="dictate") BeginDictation();
         else if(value=="stopListening") {
             StopWorker();ReleaseMic();Indicator("off");ResumeWake();
         } else if(value=="testMic") StartWorker("meter");

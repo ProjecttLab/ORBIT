@@ -66,6 +66,8 @@ function Test-VoiceRuntime {
     $python = Join-Path $runtime 'python.exe'
     & $python -I -u -X utf8 (Join-Path $runtime 'voice.py') install
     if ($LASTEXITCODE) {throw 'Voice download and verification failed'}
+    & $python -I -u -X utf8 (Join-Path $runtime 'voice.py') enhance
+    if ($LASTEXITCODE) {throw 'Enhanced English setup failed'}
     & $python -I -X utf8 (Resolve-Path '.\tests\check_voice.py').Path
     if ($LASTEXITCODE) {throw 'Packaged voice recognition failed'}
 }

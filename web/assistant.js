@@ -15,6 +15,8 @@ const Desk = (() => {
     readReplies = false,
     lastRead = 0;
   let startup = false,
+    enhanced = false,
+    enhancedReady = false,
     startupBlocked = false,
     packReady = false,
     useWindows = false,
@@ -23,9 +25,12 @@ const Desk = (() => {
   let voiceMode = "off",
     voiceProblem = "",
     voiceNote = "",
+    liveNote = "",
     micLevel = 0,
     progressMB = 0;
   let warned = "",
+    alternate = "",
+    pendingAlternate = "",
     lastVoice = "";
   const native = window.chrome?.webview;
   const post = (s) => native?.postMessage(s);
@@ -384,6 +389,11 @@ const Desk = (() => {
       "Getting offline speech ready",
       "Downloading and verifying the English voice pack…",
     ],
+    enhance: [
+      "Downloading",
+      "Setting up enhanced English",
+      "Checking the voice files. This may take a few minutes.",
+    ],
     loading: [
       "Starting…",
       "Starting the microphone",
@@ -392,12 +402,12 @@ const Desk = (() => {
     armed: [
       "Hey Orbit on",
       "Listening for “Hey Orbit”",
-      "Say “Hey Orbit” on its own. Wait for the chime, then say your command.",
+      "Try “Hey Orbit, open Calculator” or pause for the chime before speaking.",
     ],
     dictating: [
       "Listening…",
       "Listening for your command",
-      "Speak now. Pause when finished. Your words go into a draft.",
+      "Speak for up to a minute with offline English. Pause to finish, then review the draft.",
     ],
     meter: [
       "Mic test",
@@ -433,7 +443,7 @@ const Desk = (() => {
     const warning = $("#startupWarning");
     if (warning) warning.hidden = !startup || !startupBlocked;
     if (!$("#voiceCard")) return;
-    const busy = voiceMode === "install";
+    const busy = voiceMode === "install" || voiceMode === "enhance";
     const testing = voiceMode === "meter";
     $("#voiceCard").dataset.mode = voiceMode;
     $("#voiceTitle").textContent = info[1];
@@ -441,17 +451,33 @@ const Desk = (() => {
       busy && progressMB
         ? "Downloaded " +
           progressMB +
-          " of about 55 MB. Both files are checked before use."
+          (voiceMode === "enhance"
+            ? " MB. Verifying the English packs…"
+            : " of about 55 MB. Both files are checked before use.")
         : info[2];
     $("#voiceIssue").hidden = !voiceProblem;
     $("#voiceIssue").textContent = voiceProblem;
-    $("#voiceStatus").hidden = !voiceNote;
-    $("#voiceStatus").textContent = voiceNote;
+    $("#voiceStatus").hidden = !(liveNote || voiceNote);
+    $("#voiceStatus").textContent = liveNote || voiceNote;
     $("#micLevel").value = micLevel;
     $("#micLevel").hidden = !["armed", "dictating", "meter"].includes(
       voiceMode,
     );
     $("#voiceStart").hidden = startup || wake || busy || testing || listening;
+    set(
+      "enhance",
+      "Enhanced English · Moonshine",
+      enhanced,
+      busy || listening || testing || useWindows,
+    );
+    $("#neuralHint").textContent = useWindows
+      ? "Turn off Windows speech to use offline English."
+      : enhancedReady
+        ? "A second offline pass refines each short phrase after you finish. This can take a few seconds."
+        : "Optional download from PyPI and GitHub, about 133 MB plus 55 MB if standard speech is missing. Uses your CPU. Does not turn on wake listening.";
+    $("#firstPass").hidden = !alternate;
+    $("#firstText").textContent = alternate;
+    $("#finalText").textContent = lastVoice;
     set("tray", "Keep running when closed", tray);
     set("read", "Read new replies aloud", readReplies);
     set("wake", "Listen for “Hey Orbit”", wake, busy);
@@ -529,10 +555,17 @@ const Desk = (() => {
         loginOption() +
         option("tray", "Right-click the tray icon to quit.") +
         option("wake", "Listen locally while ORBIT is running.") +
+        option(
+          "enhance",
+          "Refine live English drafts offline. Compare both versions in Voice & tray.",
+        ) +
         option("read", "Use your Windows voice.") +
         "</section>" +
-        '<p id="voiceHint"></p><div id="voiceInsert">' +
+        '<p id="neuralHint"></p><p id="voiceHint"></p><div id="voiceInsert"><p id="finalText"></p>' +
         button("insert", "Insert last dictation", "mic") +
+        '<details id="firstPass" hidden><summary>Compare alternate transcript</summary><p id="firstText"></p>' +
+        button("original", "Use alternate transcript", "mic") +
+        "</details>" +
         "</div>" +
         '<details id="voiceHelp"><summary>Microphone and startup settings</summary><p>Choose your input in Sound. Allow desktop apps to use the microphone. Check that Windows allows ORBIT in Startup apps.</p>' +
         row(
@@ -598,6 +631,33 @@ const Desk = (() => {
   }
   function voiceEvent(e) {
     const msg = String(e.data);
+    const live = $("#voicePreview");
+    if (msg === "refining") {
+      liveNote = "Refining transcript offline…";
+      if (!dialog.open) notify(liveNote);
+      return paintVoice();
+    }
+    if (msg.startsWith("alternate:")) {
+      pendingAlternate = msg.slice(10);
+      return;
+    }
+    if (msg.startsWith("partial:")) {
+      if (!listening) return;
+      const words = msg.slice(8);
+      live.querySelector("span").textContent = words;
+      live.hidden = dialog.open;
+      live.scrollTop = live.scrollHeight;
+      liveNote = words;
+      if ($("#voiceCard")) paintVoice();
+      return;
+    }
+    if (
+      /^(?:idle$|listen$|dictation:|voiceState:|voiceError:|notice:)/.test(msg)
+    ) {
+      live.hidden = true;
+      live.querySelector("span").textContent = "";
+      liveNote = "";
+    }
     if (msg.startsWith("options:")) {
       [
         startup,
@@ -609,6 +669,8 @@ const Desk = (() => {
         useWindows,
         focusShortcut,
         startupBlocked = false,
+        enhanced = false,
+        enhancedReady = false,
       ] = msg
         .slice(8)
         .split(",")
@@ -616,7 +678,7 @@ const Desk = (() => {
     } else if (msg.startsWith("voiceState:")) {
       voiceMode = msg.slice(11);
       if (voiceMode !== "fault") voiceProblem = "";
-      if (voiceMode !== "install") progressMB = 0;
+      if (!["install", "enhance"].includes(voiceMode)) progressMB = 0;
       if (voiceMode !== "dictating") listening = false;
       if (!["armed", "dictating", "meter"].includes(voiceMode)) micLevel = 0;
     } else if (msg.startsWith("level:")) {
@@ -647,6 +709,7 @@ const Desk = (() => {
       notify(voiceNote);
     } else if (msg === "listen" || msg === "idle") {
       listening = msg === "listen";
+      pendingAlternate = "";
       if (listening) notify("Listening…");
     } else if (msg === "wakeOn" || msg === "wakeOff") wake = msg === "wakeOn";
     else if (msg === "speaking" || msg === "silent")
@@ -660,7 +723,11 @@ const Desk = (() => {
       else notify(msg.slice(6));
     } else if (msg.startsWith("dictation:")) {
       lastVoice = msg.slice(10);
-      voiceNote = "Dictation ready. Review the draft before sending.";
+      alternate = pendingAlternate;
+      pendingAlternate = "";
+      voiceNote = alternate
+        ? "Two transcripts available. Review the wording before sending."
+        : "Dictation ready. Review the draft before sending.";
       if (!dialog.open && !promptBox.value.trim()) {
         promptBox.value = lastVoice;
         resize();
@@ -700,7 +767,13 @@ const Desk = (() => {
       return;
     }
     if (op === "startup") return post(startup ? "startupOff" : "startupOn");
-    if (op === "cancelVoice") return post("disableWake");
+    if (op === "enhance") {
+      voiceNote = "";
+      progressMB = 0;
+      return post(enhanced ? "enhanceOff" : "enhanceOn");
+    }
+    if (op === "cancelVoice")
+      return post(voiceMode === "enhance" ? "cancelEnhance" : "disableWake");
     if (op === "testMic") {
       voiceNote = "";
       voiceProblem = "";
@@ -719,11 +792,18 @@ const Desk = (() => {
       voiceProblem = "";
       return post(op);
     }
-    if (op === "insert") {
-      if (promptBox.value.length + lastVoice.length >= 4000)
-        throw Error("Your draft is too long.");
+    if (op === "insert" || op === "original") {
+      const target = op === "original" ? alternate : lastVoice;
+      if (!target) return;
+      const currentDraft = promptBox.value;
+      const replace =
+        currentDraft === alternate ||
+        currentDraft === lastVoice ||
+        !currentDraft;
+      const next = replace ? target : currentDraft + " " + target;
+      if (next.length > 4000) throw Error("Your draft is too long.");
       close();
-      promptBox.value += (promptBox.value ? " " : "") + lastVoice;
+      promptBox.value = next;
       resize();
       return;
     }

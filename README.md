@@ -57,9 +57,19 @@ Click **Assistant** in the sidebar for a new command or choose a mode above your
 
 1. Open **Settings → Voice & startup**. **Enable Hey Orbit at sign-in** starts setup now and registers ORBIT in the tray for your Windows account. The first download needs internet, about 55 MB of data and around 200 MB of free space for installation. Microphone access is optional. You can start ORBIT with Windows without enabling voice.
 2. Click **Test microphone** and speak. Watch the input meter. If it stays flat, expand **Microphone and startup settings**. In **Permissions**, allow microphone access for desktop apps. In **Sound**, choose the correct default input. Check the physical mute key. Retry after changing the input.
-3. Wait for **Listening for “Hey Orbit”**. Say **Hey Orbit**, pause for the chime, then say **Open Calculator**. The voice worker listens for a complete phrase. If you speak the whole command without a pause, it may miss it. **Hi Orbit** and **Okay Orbit** also work. Check your draft, press Send and review the preview. If a draft already exists, use **Insert last dictation**. Voice recognition can miss or mishear words.
+3. Wait for **Listening for “Hey Orbit”**. Try **Hey Orbit, open Calculator** in one breath. ORBIT can recover speech following a recognized wake phrase from a short memory buffer. If it misses you, say **Hey Orbit**, wait for the chime and then give your command. You can also try **Hi Orbit** or **Okay Orbit**. Review your draft and press Send to see the action preview.
 4. **Ctrl + Alt + M** starts dictation without the wake phrase. **Ctrl + Alt + Space** brings the window back. Both depend on shortcut availability. To hear responses, enable **Read new replies aloud** or use **Listen** on a reply. Windows voice output reads up to 2,200 characters and skips fenced code.
 5. With **Keep running when closed**, closing hides the app. Right-click the tray icon to disable listening or exit. Wake listening pauses during spoken replies, sleep and session lock. Preferences persist across normal exits. Reminders need ORBIT running and the PC awake. Windows can delay alerts. Overdue reminders appear when ORBIT returns.
+
+#### Live transcription and optional Enhanced English
+
+The standard offline pack shows a live preview without replacing a typed draft. Pause to finish speaking. It allows a short pause between phrases and stops after about one minute. Final text goes into an empty editor. To append it to an existing draft, open **Voice & tray → Insert last dictation**. Stopping discards the current unfinished recording.
+
+For a second recognition pass, open **Settings → Voice & startup → Enhanced English · Moonshine**. If Windows speech is selected, first turn off wake listening to leave that engine. Installing Enhanced English downloads about 133 MB from PyPI and GitHub, plus standard speech if missing. Allow around 600 MB free for setup. No Ollama or paid account is needed. You can use the microphone button without enabling always-on wake listening.
+
+Moonshine runs on the CPU after you pause. It works on individual phrases up to 15 seconds. Longer uninterrupted phrases and recognized shortcuts keep the standard result. If the two passes disagree about digits or certain negations, ORBIT favors the first one. **Compare alternate transcript** shows another reading when available. **Use alternate transcript** swaps an unchanged voice draft or appends to an edited draft. Check the wording before sending. Names, accents and background noise can cause mistakes. These changes apply to offline English. The optional Windows speech engine uses its own recognition.
+
+The additional pack uses [sherpa-onnx 2.0.4](https://pypi.org/project/sherpa-onnx/2.0.4/) and the [quantized English Moonshine Base model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models). SHA-256 verification precedes extraction. The English model license is in the installed pack. Turning the option off keeps the files for reuse. Uninstalling with the current installer removes the Speech directory.
 
 ![Voice and startup controls](docs/voice.png)
 
@@ -142,7 +152,7 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | deskfiles.py and computer.py | Known folders, bounded search, file operations, supported apps, media keys, PC status and live Wikipedia queries. |
 | schedule.py | Local routines, reminders and undo history. |
 | windows/Assistant.cs and windows/Voice.cs | Windows speech, audio worker control, tray, sign-in settings, hotkeys and capture. |
-| voice.py | Separate local speech worker, pack setup and verification, audio input, wake detection and draft transcription. |
+| voice.py | Local speech worker, verified pack setup, wake recognition, live captions and optional second-pass transcription. |
 | jobs.py | One model worker with a queue, live per-chat progress and individual cancellation. |
 | windows/ | WinForms shell, WebView2 integration, icon and per-user installer. |
 | web/ | HTML, CSS, offline JavaScript, procedural planet and licensed Lucide icons and bundled KaTeX (see web/KATEX-LICENSE.txt). Model output is escaped before display. |

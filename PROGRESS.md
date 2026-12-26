@@ -1,5 +1,13 @@
 # Development report and acceptance checks
 
+## v1.3.0 · Offline English dictation
+
+- The voice worker can align a recognized two-word wake phrase with buffered audio, recover a following command, show changing words, join phrases across brief pauses and return an editable draft. It only buffers the most recent four seconds while waiting for a wake phrase. Offline dictation has a one-minute limit.
+- Optional Moonshine Base English uses a verified download and refines individual short phrases locally. The worker keeps the first pass if the second pass fails, changes digits or certain negatives, or differs greatly from a high-confidence result. A user can compare alternate readings. The model can still make mistakes.
+- Local validation covered 114 unit tests, a smoke check and a Chromium run with a simulated Windows bridge. Checks cover live text, download controls, switching transcripts, rearming, cancellation, no automatic submission and fallback after errors.
+- On a development set of 12 synthetic clips, the raw second pass made more word errors than the first. After adding disagreement checks, a separate [five-sentence comparison](tests/evaluate_speech.py) across four Flite voices gave 8 of 20 exact word sequences on the first pass and 14 of 20 on the final draft. These are small synthetic tests on Linux. They do not estimate a particular laptop microphone or speaker's accuracy.
+- In a separate simulated wake test with four voices, three recognized the combined “Hey Orbit open calculator” command. None of 20 negative examples (including “Hey Robert”) activated the assistant in that run. Use the microphone button when wake detection misses a phrase. Windows CI checks a smaller synthetic set with the packaged worker.
+
 ## v1.2.0 · Faster routine answers and Windows startup
 
 - Auto sends ordinary questions directly to the local model and reserves deeper reasoning for explicit study requests. Complete matches for calculations, introductory CS topics, sorted search traces and selected capital names can be answered offline. Each reply identifies its source. The Windows editor can preload an installed model while you type. The request contains no draft text.
