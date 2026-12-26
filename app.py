@@ -238,7 +238,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             send(error=error_message(e))
 
 
-def serve(app, headless, smoke=False):
+def serve(app, headless, smoke=False, startup=False):
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         server.app = app
         server.host = "127.0.0.1:" + str(server.server_port)
@@ -254,6 +254,8 @@ def serve(app, headless, smoke=False):
         window = [str(ROOT / "ORBIT.Desktop.exe"), url]
         if smoke:
             window.append("--smoke-test")
+        elif startup:
+            window.append("--startup")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -280,6 +282,7 @@ def main():
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--data", type=Path, default=HOME)
     parser.add_argument("--smoke-test", action="store_true")
+    parser.add_argument("--startup", action="store_true")
     args = parser.parse_args()
     if args.smoke_test:
         with tempfile.TemporaryDirectory() as tmp:
@@ -303,11 +306,13 @@ def main():
             try:
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:
+                if args.startup:
+                    return
                 user = ctypes.windll.user32
                 user.FindWindowW.restype = ctypes.c_void_p
                 hwnd = user.FindWindowW(None, "ORBIT")
                 if hwnd:
-                    user.ShowWindow(ctypes.c_void_p(hwnd), 9)
+                    user.PostMessageW(ctypes.c_void_p(hwnd), 0x8085, 0, 0)
                     user.SetForegroundWindow(ctypes.c_void_p(hwnd))
                 else:
                     user.MessageBoxW(
@@ -318,7 +323,7 @@ def main():
                     )
                 return
         app = Orbit(args.data, args.launcher)
-        serve(app, args.headless)
+        serve(app, args.headless, startup=args.startup)
     if app.restart:
         subprocess.Popen([str(args.launcher)])
 

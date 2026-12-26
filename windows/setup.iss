@@ -27,12 +27,14 @@ CloseApplications=no
 Compression=lzma2
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts"
+Name: "startup"; Description: "Start ORBIT in the tray when I sign in to Windows"; GroupDescription: "Startup"; Flags: unchecked
 [Files]
 Source: "..\dist\ORBIT.exe"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\ORBIT"; Filename: "{app}\ORBIT.exe"; WorkingDir: "{app}"; Comment: "ORBIT personal AI assistant"; IconFilename: "{app}\ORBIT.exe"; AppUserModelID: "ProjecttLab.ORBIT.Desktop"
 Name: "{autodesktop}\ORBIT"; Filename: "{app}\ORBIT.exe"; Tasks: desktopicon; AppUserModelID: "ProjecttLab.ORBIT.Desktop"
 [Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ProjecttLab.ORBIT"; ValueType: string; ValueData: """{app}\ORBIT.exe"" --startup"; Tasks: startup; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\ORBIT.exe"; ValueType: string; ValueData: "{app}\ORBIT.exe"; Flags: uninsdeletekey
 [Messages]
 WelcomeLabel1=Install ORBIT
@@ -41,6 +43,16 @@ FinishedLabel=ORBIT is installed. Press the Windows key and type ORBIT to open i
 [Run]
 Filename: "{app}\ORBIT.exe"; Description: "Open ORBIT"; Flags: nowait postinstall skipifsilent
 [UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\ORBIT\Speech"
 Type: files; Name: "{app}\ORBIT.previous.exe"
 Type: filesandordirs; Name: "{localappdata}\ORBIT\builds"
 Type: filesandordirs; Name: "{localappdata}\ORBIT\WebView"
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'ProjecttLab.ORBIT');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\ProjecttLab\ORBIT\Voice');
+  end;
+end;

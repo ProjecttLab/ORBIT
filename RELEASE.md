@@ -1,10 +1,11 @@
-ORBIT 1.0 brings Brain and Assistant into one Windows app. Use Auto for both, Chat for conversation and Assistant for computer tasks.
+ORBIT 1.1.0 • Voice and Windows startup
 
-Try “Open Calculator then remind me in 25 minutes to take a break”. Review each step, then run the plan or save it as a routine. Familiar commands work offline. Plan with AI uses local Ollama for less familiar wording. Always check its suggestions.
+Open Settings → Voice & startup → Enable Hey Orbit at sign-in. This turns on launch in the tray after Windows sign-in, keeps ORBIT running when closed and sets up wake listening. These options start off and can be changed separately.
 
-• Find files, create notes and Python projects, save a reply, organize Downloads and undo eligible moves.
-• Open supported apps, sites and Settings pages, adjust media controls, take a screenshot or check PC status.
-• Search in your browser or request live English Wikipedia excerpts with source links.
-• Dictate a draft, listen to replies and optionally enable “Hey Orbit” or tray mode under Voice & tray. Speech requires compatible Windows voices, an English recognizer and microphone access. Reminders need ORBIT running and the PC awake.
+The first setup needs internet to download and verify about 55 MB of English speech files from PyPI and Alpha Cephei. Recognition then works offline without Ollama or a Windows English recognizer. You can also select Windows speech under Microphone and startup settings.
 
-From 0.4.0 choose Updates → Check for updates → Download and restart. For first installation on Windows 10/11 x64 use ORBIT-Setup.exe. Keep a backup of important files. The installer is unsigned. Compare its SHA-256 with SHA256SUMS.txt.
+Wait for “Listening for Hey Orbit”. Say “Hey Orbit” on its own, wait for the chime, then speak your command. Review the draft before you send it. Voice accuracy varies. Try Test microphone and check Windows permissions if the meter stays flat.
+
+Ctrl + Alt + M starts dictation when available. Ctrl + Alt + Space reopens ORBIT. Right-click the tray icon to turn off the microphone or exit.
+
+From 1.0.0 select Download and restart. For a fresh installation use ORBIT-Setup.exe. Windows may show an unknown publisher warning. The installer is unsigned. See SHA256SUMS.txt.

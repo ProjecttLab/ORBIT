@@ -111,6 +111,9 @@ func run() error {
 		}
 		return nil
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--startup" && installedCopy(exe) {
+		child.Args = append(child.Args, "--startup")
+	}
 	return child.Start()
 }
 func main() {

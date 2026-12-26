@@ -14,6 +14,16 @@ const Desk = (() => {
     tray = false,
     readReplies = false,
     lastRead = 0;
+  let startup = false,
+    packReady = false,
+    useWindows = false,
+    talkShortcut = false,
+    focusShortcut = false;
+  let voiceMode = "off",
+    voiceProblem = "",
+    voiceNote = "",
+    micLevel = 0,
+    progressMB = 0;
   let warned = "",
     lastVoice = "";
   const native = window.chrome?.webview;
@@ -91,7 +101,7 @@ const Desk = (() => {
         : "Ask ORBIT Brain…";
     $("#mic").classList.toggle("recording", listening);
     $("#mic").title = listening ? "Stop listening" : "Dictate a message";
-    $("#wakeBadge").hidden = !wake;
+    paintVoice();
     $("#silence").hidden = !speaking;
   }
   function select(mode) {
@@ -362,41 +372,167 @@ const Desk = (() => {
           .join("") || "<p>No reminders yet.</p>"),
     );
   }
+  const states = {
+    off: [
+      "Voice setup",
+      "Microphone off",
+      "Use dictation once or turn on the wake phrase.",
+    ],
+    install: [
+      "Downloading",
+      "Getting offline speech ready",
+      "Downloading and verifying the English voice pack…",
+    ],
+    loading: [
+      "Starting…",
+      "Starting the microphone",
+      "Waiting for your default Windows input…",
+    ],
+    armed: [
+      "Hey Orbit on",
+      "Listening for “Hey Orbit”",
+      "Say “Hey Orbit” on its own. Wait for the chime, then say your command.",
+    ],
+    dictating: [
+      "Listening…",
+      "Listening for your command",
+      "Speak now. Pause when finished. Your words go into a draft.",
+    ],
+    meter: [
+      "Mic test",
+      "Testing the microphone",
+      "Speak for a few seconds. Watch the level move.",
+    ],
+    paused: [
+      "Voice paused",
+      "Listening paused",
+      "Voice resumes after playback or when Windows is unlocked and awake.",
+    ],
+    fault: [
+      "Check mic",
+      "Voice needs attention",
+      "Check Windows input and privacy settings below.",
+    ],
+  };
+  function paintVoice() {
+    const info = states[voiceMode] || states.off;
+    const badge = $("#wakeBadge");
+    badge.hidden = !native;
+    badge.dataset.mode = voiceMode;
+    badge.title = info[1] + " · Voice & tray";
+    $("#voiceLabel").textContent = info[0];
+    if (!$("#voiceCard")) return;
+    const busy = voiceMode === "install";
+    const testing = voiceMode === "meter";
+    $("#voiceCard").dataset.mode = voiceMode;
+    $("#voiceTitle").textContent = info[1];
+    $("#voiceInfo").textContent =
+      busy && progressMB
+        ? "Downloaded " +
+          progressMB +
+          " of about 55 MB. Both files are checked before use."
+        : info[2];
+    $("#voiceIssue").hidden = !voiceProblem;
+    $("#voiceIssue").textContent = voiceProblem;
+    $("#voiceStatus").hidden = !voiceNote;
+    $("#voiceStatus").textContent = voiceNote;
+    $("#micLevel").value = micLevel;
+    $("#micLevel").hidden = !["armed", "dictating", "meter"].includes(
+      voiceMode,
+    );
+    $("#voiceStart").hidden = startup || wake || busy || testing || listening;
+    const set = (key, label, value, disabled = false) => {
+      const el = panel.querySelector('[data-desk="' + key + '"]');
+      if (!el) return;
+      el.setAttribute("aria-checked", String(value));
+      el.disabled = disabled;
+      el.querySelector("strong").textContent = label;
+    };
+    set("startup", "Start with Windows", startup);
+    set("tray", "Keep running when closed", tray);
+    set("read", "Read new replies aloud", readReplies);
+    set("wake", "Listen for “Hey Orbit”", wake, busy);
+    $("#voiceHint").textContent =
+      useWindows && wake
+        ? "Windows speech is selected. Turn off wake listening to switch engines."
+        : packReady
+          ? "Offline English is installed. Listening uses the default Windows microphone."
+          : "Enabling Hey Orbit downloads the 55 MB English pack from PyPI and Alpha Cephei once. Recognition then runs offline.";
+    $("#winSpeech").hidden = busy || (wake && useWindows);
+    $("#fixVoice").hidden = voiceMode !== "fault";
+    $("#voiceInsert").hidden = !lastVoice;
+    $("#voiceKeys").textContent =
+      (focusShortcut ? "Ctrl + Alt + Space opens ORBIT. " : "") +
+      (talkShortcut
+        ? "Ctrl + Alt + M starts dictation."
+        : "The dictation shortcut is unavailable. Use the microphone button.");
+    const test = panel.querySelector('[data-desk="testMic"]');
+    test.disabled = busy || listening;
+    test.textContent = testing ? "Stop test" : "Test microphone";
+    panel.querySelector('[data-desk="cancelVoice"]').hidden = !busy;
+    panel.querySelector('[data-desk="mic"]').hidden = busy || testing;
+    panel.querySelector('[data-desk="mic"]').textContent = listening
+      ? "Stop dictation"
+      : "Dictate";
+  }
+
   function voice() {
+    if (!native)
+      return show(
+        "Voice & tray",
+        "<p>Voice, tray and automatic startup are available in the installed Windows app.</p>",
+      );
+    const option = (key, caption) =>
+      '<button type="button" role="switch" aria-checked="false" class="voiceOption" data-desk="' +
+      key +
+      '"><span><strong></strong><small>' +
+      esc(caption) +
+      "</small></span><i></i></button>";
     show(
       "Voice & tray",
-      native
-        ? "<p>Use the microphone to dictate into the composer. Check the words and press Send yourself. Windows speech recognition requires a local English recognizer and microphone access.</p>" +
-            button(
-              "mic",
-              listening ? "Stop listening" : "Start dictation",
-              "mic",
-            ) +
-            button(
-              "read",
-              readReplies
-                ? "Turn off spoken replies"
-                : "Read new replies aloud",
-              "volume-2",
-            ) +
-            button(
-              "wake",
-              wake ? "Stop listening for Hey ORBIT" : "Enable Hey ORBIT",
-              "radio",
-            ) +
-            "<p>While enabled, the microphone listens locally for “Hey Orbit”. Wait for the chime, then dictate. This turns off on exit.</p>" +
-            button(
-              "tray",
-              tray ? "Close exits the app" : "Keep running when closed",
-              "monitor",
-            ) +
-            "<p>" +
-            (tray
-              ? "Close now hides ORBIT. Right-click the tray icon to exit."
-              : "Close exits ORBIT. Tray mode is optional for this session.") +
-            " Use Ctrl + Alt + Space to bring ORBIT to the front when the shortcut is available.</p>"
-        : "<p>Voice input, speech playback and tray mode need the installed Windows app. Typed commands work without a microphone.</p>",
+      '<section id="voiceCard"><div class="voiceTitle">' +
+        icon("audio-lines") +
+        '<h3 id="voiceTitle"></h3></div><p id="voiceInfo"></p><meter id="micLevel" aria-label="Microphone level" min="0" max="100" low="4" high="100" optimum="60" value="0"></meter><p role="status" id="voiceStatus"></p><p role="alert" id="voiceIssue" class="problem"></p>' +
+        row(
+          button("testMic", "Test microphone") +
+            button("mic", "Dictate") +
+            button("cancelVoice", "Cancel download") +
+            '<span id="fixVoice">' +
+            button("retryVoice", "Retry", "refresh-cw") +
+            "</span>",
+        ) +
+        "</section>" +
+        '<div id="voiceStart">' +
+        button(
+          "voiceStart",
+          "Enable Hey Orbit at sign-in",
+          "radio",
+          "",
+          "primary",
+        ) +
+        "<p>Starts ORBIT in the tray at Windows sign-in and enables wake listening now and on future launches.</p></div>" +
+        '<section class="voiceGroup">' +
+        option("startup", "Open in the tray when you sign in.") +
+        option("tray", "Right-click the tray icon to quit.") +
+        option("wake", "Listen locally while ORBIT is running.") +
+        option("read", "Use your Windows voice.") +
+        "</section>" +
+        '<p id="voiceHint"></p><div id="voiceInsert">' +
+        button("insert", "Insert last dictation", "mic") +
+        "</div>" +
+        '<details id="voiceHelp"><summary>Microphone and startup settings</summary><p>Choose your input in Sound. Allow desktop apps to use the microphone. Check that Windows allows ORBIT in Startup apps.</p>' +
+        row(
+          button("micSettings", "Permissions") +
+            button("soundSettings", "Sound") +
+            button("startupSettings", "Startup apps"),
+        ) +
+        '<div id="winSpeech">' +
+        button("windowsWake", "Use Windows speech instead", "mic") +
+        "<p>This enables wake listening with a compatible English speech pack. No ORBIT voice download is required.</p></div></details>" +
+        '<p id="voiceKeys"></p><p>Voice drafts are never sent automatically. ORBIT does not save recordings. Use the tray menu to turn off the microphone.</p>',
     );
+    paintVoice();
+    post("voiceInfo");
   }
   async function reviewCommand(cmd, fresh = false) {
     if (!cmd.trim()) throw Error("Enter your command.");
@@ -448,7 +584,53 @@ const Desk = (() => {
   }
   function voiceEvent(e) {
     const msg = String(e.data);
-    if (msg === "listen" || msg === "idle") {
+    if (msg.startsWith("options:")) {
+      [
+        startup,
+        tray,
+        wake,
+        readReplies,
+        packReady,
+        talkShortcut,
+        useWindows,
+        focusShortcut,
+      ] = msg
+        .slice(8)
+        .split(",")
+        .map((x) => x === "1");
+    } else if (msg.startsWith("voiceState:")) {
+      voiceMode = msg.slice(11);
+      if (voiceMode !== "fault") voiceProblem = "";
+      if (voiceMode !== "install") progressMB = 0;
+      if (voiceMode !== "dictating") listening = false;
+      if (!["armed", "dictating", "meter"].includes(voiceMode)) micLevel = 0;
+    } else if (msg.startsWith("level:")) {
+      micLevel = Number(msg.slice(6)) || 0;
+      const el = $("#micLevel");
+      if (el) el.value = micLevel;
+      return;
+    } else if (msg.startsWith("download:")) {
+      progressMB = Number(msg.slice(9)) || 0;
+    } else if (msg.startsWith("voiceError:")) {
+      voiceProblem = msg.slice(11);
+      if (!$("#voiceCard")) notify(voiceProblem);
+    } else if (msg.startsWith("tested:")) {
+      const strong = Number(msg.slice(7)) > 7;
+      voiceNote = strong
+        ? "Audio detected. Say Hey Orbit to test wake listening when enabled."
+        : "Very little sound detected. Check your input, mute switch and microphone volume.";
+      if (!$("#voiceCard")) notify(voiceNote);
+    } else if (msg === "openVoice") {
+      if (!dialog.open) voice();
+      return;
+    } else if (msg === "heardWake") {
+      voiceNote = "Wake phrase detected. Speak after the chime.";
+      if ($("#voiceCard") && dialog.open) close();
+      notify("Hey Orbit detected. Speak now…");
+    } else if (msg.startsWith("notice:")) {
+      voiceNote = msg.slice(7);
+      notify(voiceNote);
+    } else if (msg === "listen" || msg === "idle") {
       listening = msg === "listen";
       if (listening) notify("Listening…");
     } else if (msg === "wakeOn" || msg === "wakeOff") wake = msg === "wakeOn";
@@ -458,9 +640,12 @@ const Desk = (() => {
       pollDue().catch(() => {});
       return;
     } else if (msg === "focus") promptBox.focus();
-    else if (msg.startsWith("error:")) notify(msg.slice(6));
-    else if (msg.startsWith("dictation:")) {
+    else if (msg.startsWith("error:")) {
+      if ($("#voiceCard")) voiceProblem = msg.slice(6);
+      else notify(msg.slice(6));
+    } else if (msg.startsWith("dictation:")) {
       lastVoice = msg.slice(10);
+      voiceNote = "Dictation ready. Review the draft before sending.";
       if (!dialog.open && !promptBox.value.trim()) {
         promptBox.value = lastVoice;
         resize();
@@ -491,14 +676,33 @@ const Desk = (() => {
     if (op === "example") return fill(samples[id][2]);
     if (op === "timers") return timers();
     if (op === "routines") return routines();
-    if (op === "voice") {
-      voice();
-      if (lastVoice)
-        panel.insertAdjacentHTML(
-          "beforeend",
-          button("insert", "Insert last dictation", "mic"),
-        );
+    if (op === "voice") return voice();
+    if (op === "voiceStart") {
+      voiceNote = "";
+      voiceProblem = "";
+      post("startupOn");
+      post("enableWake");
       return;
+    }
+    if (op === "startup") return post(startup ? "startupOff" : "startupOn");
+    if (op === "cancelVoice") return post("disableWake");
+    if (op === "testMic") {
+      voiceNote = "";
+      voiceProblem = "";
+      return post(voiceMode === "meter" ? "stopListening" : "testMic");
+    }
+    if (
+      [
+        "retryVoice",
+        "windowsWake",
+        "soundSettings",
+        "micSettings",
+        "startupSettings",
+      ].includes(op)
+    ) {
+      voiceNote = "";
+      voiceProblem = "";
+      return post(op);
     }
     if (op === "insert") {
       if (promptBox.value.length + lastVoice.length >= 4000)
@@ -516,18 +720,20 @@ const Desk = (() => {
     }
     if (op === "read") {
       readReplies = !readReplies;
+      post(readReplies ? "readOn" : "readOff");
       if (!readReplies) post("quiet");
-      return voice();
+      return paintVoice();
     }
     if (op === "wake") {
+      voiceNote = "";
+      voiceProblem = "";
       post(wake ? "disableWake" : "enableWake");
-      close();
       return;
     }
     if (op === "tray") {
       tray = !tray;
       post(tray ? "trayOn" : "trayOff");
-      return voice();
+      return paintVoice();
     }
     if (op === "speak") return speak(id);
     if (op === "silence") return post("quiet");

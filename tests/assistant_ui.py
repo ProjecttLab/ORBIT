@@ -68,6 +68,53 @@ def run():
             page.click('[data-route="assistant"]')
             page.wait_for_selector("#deskShortcuts")
             snap("assistant")
+            page.click("#wakeBadge")
+            page.wait_for_selector("#voiceStart")
+            snap("voice")
+            desk("testMic")
+            assert page.evaluate("bridgeMessages.includes('testMic')")
+            page.evaluate("testVoice('voiceState:meter');testVoice('level:72')")
+            assert page.locator("#micLevel").evaluate("el=>el.value") == 72
+            page.evaluate("testVoice('tested:72');testVoice('voiceState:off')")
+            assert "Audio detected" in page.inner_text("#voiceStatus")
+            desk("voiceStart")
+            assert page.evaluate(
+                "bridgeMessages.slice(-2).join(',')==='startupOn,enableWake'"
+            )
+            page.evaluate("testVoice('voiceState:install');testVoice('download:32')")
+            assert "32" in page.inner_text("#voiceInfo")
+            page.evaluate(
+                "testVoice('options:1,1,1,0,1,1,0,1');testVoice('voiceState:armed');testVoice('level:48')"
+            )
+            assert (
+                page.locator("[data-desk=startup]").get_attribute("aria-checked")
+                == "true"
+            )
+            assert "Listening" in page.inner_text("#voiceTitle")
+            snap("armed")
+            page.evaluate(
+                "testVoice('heardWake');testVoice('voiceState:dictating');testVoice('listen');testVoice('dictation:open calculator');testVoice('idle');testVoice('voiceState:armed')"
+            )
+            assert page.input_value("#prompt") == "open calculator"
+            assert not page.locator("#review").count()
+            launch.assert_not_called()
+            page.evaluate(
+                "testVoice('voiceState:fault');testVoice('voiceError:Check your microphone')"
+            )
+            page.click("#wakeBadge")
+            assert page.inner_text("#voiceIssue") == "Check your microphone"
+            desk("retryVoice")
+            assert page.evaluate("bridgeMessages.includes('retryVoice')")
+            desk("wake")
+            desk("startup")
+            assert page.evaluate(
+                "bridgeMessages.slice(-2).join(',')==='disableWake,startupOff'"
+            )
+            page.evaluate(
+                "testVoice('options:0,0,0,0,1,1,0,1');testVoice('voiceState:off')"
+            )
+            page.keyboard.press("Escape")
+            page.fill("#prompt", "")
             desk("ai")
             page.fill("#aiRequest", "I need a text editor")
 
@@ -154,7 +201,7 @@ def run():
             desk("dismiss")
             page.click('[data-route="chat"]')
             desk("menu")
-            desk("voice")
+            page.click('dialog [data-desk="voice"]')
             desk("read")
             page.keyboard.press("Escape")
             send("hello")

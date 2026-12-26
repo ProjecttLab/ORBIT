@@ -1,5 +1,14 @@
 # Development report and acceptance checks
 
+## v1.1.0 · Wake listening and Windows sign-in
+
+- In v1.0, wake mode reset on exit and required an installed Windows English recognizer. This release adds an optional offline Vosk worker, input meter, keyboard dictation, automatic rearming, recovery after device errors and sleep, and saved startup, tray and speech settings. The installer and in-app controls are per user. Wake and startup are disabled initially.
+- The command and voice engines are separate. The worker receives a fixed mode over a private process interface, loads a verified speech pack, reads the Windows default microphone and sends level readings and draft text to the desktop shell. The user still reviews each action. The fallback uses Windows speech.
+- Local checks include 93 unit tests and Chromium UI runs with a simulated Windows bridge. Tests exercise audio levels, errors, pack integrity, one-time setup, dictation timeouts and the return to wake listening after a draft. The full chat tests also exercise Stop and switching tasks.
+- In a small Linux test with four FFmpeg Flite voices, one early detector reacted to an unrelated command. The final replay with a complete wake phrase, pause and “open calculator” produced that draft for all four voices. The separate near-miss and ordinary speech clips did not wake the assistant in that run. These short synthetic tests do not predict accuracy for a particular speaker or room.
+- The Windows release check installs the speech pack using the packaged interpreter, exercises the deployed decoder with test audio, verifies opt-in sign-in registration, simulates a hidden launch, restores the window and checks uninstall cleanup. See [build results](https://github.com/ProjecttLab/ORBIT/actions). The public update check uses v1.0.0 as the previous release.
+- Device validation remains necessary for physical audio input and output, real Windows sign-in, lock and resume, false wakes and the laptop's battery and CPU use. Verify the input level with Test microphone, try a few wake commands and check that disabling the microphone stops listening. The supported workflow is wake phrase, chime, command, then user review.
+
 ## v1.0.0 · Integrated Windows assistant
 
 Brain and Assistant share one window and the existing local database. Auto routes supported requests. The optional local planner can suggest editable text. Only a user-approved preview authorizes the stored steps. App commands and results use separate turns excluded from model context. No extra Python runtime dependency is needed.

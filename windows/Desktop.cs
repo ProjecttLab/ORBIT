@@ -13,14 +13,18 @@ sealed partial class OrbitWindow : Form {
     static extern int SetCurrentProcessExplicitAppUserModelID(string name);
     readonly WebView2 view = new WebView2();
     readonly Uri home;
-    readonly bool test;
+    readonly bool test, atLogin;
     readonly Timer timeout = new Timer { Interval = 45000 };
     int result = 1;
     string stage = "Starting WebView2";
 
-    OrbitWindow(Uri url, bool smoke) {
+    OrbitWindow(Uri url, bool smoke, bool startup) {
         home = url;
         test = smoke;
+        atLogin = startup;
+        if(atLogin) {
+            Opacity=0;
+        }
         Text = "ORBIT";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
@@ -41,6 +45,7 @@ sealed partial class OrbitWindow : Form {
         if (!test) MessageBox.Show(reason,"ORBIT",MessageBoxButtons.OK,MessageBoxIcon.Error);
         else File.WriteAllText(Path.Combine(Path.GetTempPath(),"orbit-smoke-error.txt"),reason);
         result = 1;
+        keepRunning=false;
         Close();
     }
 
@@ -118,6 +123,10 @@ sealed partial class OrbitWindow : Form {
                     } else {
                         timeout.Stop();
                         SetupAssistant();
+                        if(atLogin) {
+                            Hide();
+                            Opacity=1;
+                        }
                         result=0;
                     }
                 } else if ((test && value=="tested") || (!test && value=="restart")) {
@@ -141,7 +150,7 @@ sealed partial class OrbitWindow : Form {
         SetCurrentProcessExplicitAppUserModelID("ProjecttLab.ORBIT.Desktop");
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        using (var window = new OrbitWindow(url,args.Length==2 && args[1]=="--smoke-test")){
+        using (var window = new OrbitWindow(url,args.Length==2 && args[1]=="--smoke-test",args.Length==2 && args[1]=="--startup")){
             Application.Run(window);
             return window.result;
         }

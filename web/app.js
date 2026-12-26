@@ -249,6 +249,9 @@ function preferences() {
       "cpu",
       "panel-button",
     ) +
+      '<button class="panel-button" data-desk="voice">' +
+      icon("mic") +
+      "Voice &amp; startup</button>" +
       '<div class="row"><label>Display name (optional)<input maxlength="32" id="displayName" placeholder="Your name" value="' +
       esc(state.config.display_name) +
       '"></label>' +

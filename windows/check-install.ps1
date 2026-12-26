@@ -56,8 +56,52 @@ function Test-OrbitStartMenu {
     throw 'ORBIT missing from Get-StartApps'
 }
 
+function Get-OrbitStartup {
+    return [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run','ProjecttLab.ORBIT',$null)
+}
+
+function Test-VoiceRuntime {
+    $runtime = (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ORBIT\builds') -Directory | Where-Object {Test-Path (Join-Path $_.FullName 'voice.py')} | Select-Object -First 1).FullName
+    if (!$runtime) {throw 'Missing packaged voice runtime'}
+    $python = Join-Path $runtime 'python.exe'
+    & $python -I -u -X utf8 (Join-Path $runtime 'voice.py') install
+    if ($LASTEXITCODE) {throw 'Voice download and verification failed'}
+    & $python -I -X utf8 (Resolve-Path '.\tests\check_voice.py').Path
+    if ($LASTEXITCODE) {throw 'Packaged voice recognition failed'}
+}
+
+function Test-LoginLaunch {
+    if ((Get-OrbitStartup) -ne ('"'+$app+'" --startup')) {throw 'Incorrect sign-in command'}
+    # Run only in the clean disposable account. No microphone access in this test.
+    $prefs = 'HKCU:\Software\ProjecttLab\ORBIT\Voice'
+    New-Item -Path $prefs -Force | Out-Null
+    New-ItemProperty -Path $prefs -Name TrayExplicit -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $prefs -Name Tray -Value 0 -PropertyType DWord -Force | Out-Null
+    Start-Process -FilePath $app -ArgumentList '--startup'
+    for ($n=0; $n -lt 30; $n++) {
+        Start-Sleep -Milliseconds 500
+        $shell = Get-Process -Name 'ORBIT.Desktop' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($shell) {break}
+    }
+    if (!$shell) {throw 'Sign-in did not launch ORBIT'}
+    Start-Sleep -Seconds 8
+    $shell.Refresh()
+    if ($shell.HasExited -or $shell.MainWindowHandle -ne 0) {throw 'ORBIT did not start hidden'}
+    Start-Process -FilePath $app
+    for ($n=0; $n -lt 30; $n++) {
+        Start-Sleep -Milliseconds 500
+        $shell.Refresh()
+        if ($shell.MainWindowHandle -ne 0 -and $shell.MainWindowTitle -eq 'ORBIT') {break}
+    }
+    if ($shell.MainWindowHandle -eq 0 -or $shell.MainWindowTitle -ne 'ORBIT') {throw 'Could not restore the hidden ORBIT window'}
+    if (!$shell.CloseMainWindow() -or !$shell.WaitForExit(15000)) {throw 'ORBIT did not close after restoring'}
+    Start-Sleep -Seconds 2
+    Write-Output 'Verified startup registration, hidden launch, single instance restore and exit.'
+}
+
 function Uninstall-Orbit {
     Start-CheckedProgram (Join-Path $folder 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+    if (Get-OrbitStartup) {throw "Startup registration survived uninstall"}
     foreach ($entry in @($app,$desktop,$linkPath,$appPath,$uninstall)) {
         if (Test-Path $entry) { throw "Uninstall left $entry" }
     }
@@ -70,13 +114,16 @@ $flags = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
 Start-CheckedProgram '.\dist\ORBIT-Setup.exe' $flags
 Test-OrbitRegistration
 Test-OrbitStartMenu
+if (Get-OrbitStartup) {throw 'Startup should be off by default'}
 # Move only the shortcut made in the clean test account. Setup should restore it.
 Move-Item -LiteralPath $linkPath -Destination (Join-Path $env:RUNNER_TEMP 'old-orbit-shortcut.lnk')
-Start-CheckedProgram '.\dist\ORBIT-Setup.exe' $flags
+Start-CheckedProgram '.\dist\ORBIT-Setup.exe' ($flags + @('/TASKS="desktopicon,startup"'))
 Test-OrbitRegistration
 Test-OrbitStartMenu
 Write-Output 'Verified that Setup restores a missing Start shortcut.'
 Start-CheckedProgram ($wsh.CreateShortcut($linkPath).TargetPath) @('--smoke-test')
+Test-VoiceRuntime
+Test-LoginLaunch
 # Simulate the old updater replacing the installed executable.
 Copy-Item '.\dist\ORBIT.exe' $app -Force
 Start-CheckedProgram $app @('--smoke-test')

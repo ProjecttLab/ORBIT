@@ -15,6 +15,7 @@ SHA = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 URL = f"https://www.python.org/ftp/python/{PY}/python-{PY}-embed-amd64.zip"
 APP = [
     "app.py",
+    "voice.py",
     "assistant.py",
     "schedule.py",
     "computer.py",
@@ -97,6 +98,7 @@ def windows_shell(out):
             "/r:System.Drawing.dll",
             "/r:" + str(speech),
             str(ROOT / "windows" / "Assistant.cs"),
+            str(ROOT / "windows" / "Voice.cs"),
             *["/r:" + str(out / name) for name in deps],
             str(ROOT / "windows" / "Desktop.cs"),
         ],
@@ -160,7 +162,7 @@ def build():
     with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as z:
         with zipfile.ZipFile(io.BytesIO(data)) as rt:
             for item in rt.namelist():
-                if not item.endswith("/") and item != "python.exe":
+                if not item.endswith("/"):
                     z.writestr(item, rt.read(item))
         for name in APP + ["web/" + item for item in ASSETS]:
             z.write(name)

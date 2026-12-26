@@ -51,16 +51,23 @@ Click **Assistant** in the sidebar for a new command or choose a mode above your
 | Volume down | Sends one media key. Also try Toggle mute or Next track. |
 | Take a screenshot | Saves a PNG of the primary screen, including visible private information, in Pictures. |
 
-### Voice and reminders
+### Voice, Windows startup and reminders
 
-- Use the microphone button, speak and check the editable draft before sending. Windows needs microphone access for desktop apps and a compatible English speech recognizer. Use Windows language settings to add the speech component if needed. **Listen** reads an individual reply with a Windows voice. Spoken output is limited to the first 2,200 characters and skips fenced code.
-- Under **Assistant → Voice & tray**, turn on spoken replies or **Hey ORBIT** if desired. Wake mode uses the microphone locally while enabled. Say “Hey Orbit”, wait for the chime and speak. It does not send a message automatically. The tray menu can turn the microphone off.
-- Select **Keep running when closed** if you want to hide the window and keep reminders active. Double-click the tray icon or use **Ctrl + Alt + Space** if available to return. Right-click the icon to exit. Voice and tray choices reset on exit. There is no automatic startup.
-- The computer must be awake with ORBIT running for timely reminders. Notifications can be delayed by several seconds or suppressed by Windows settings. Overdue reminders appear when you return. Use a separate alarm for time-critical needs.
+1. Open **Settings → Voice & startup**. **Enable Hey Orbit at sign-in** starts setup now and registers ORBIT in the tray for your Windows account. The first download needs internet, about 55 MB of data and around 200 MB of free space for installation. Windows startup and the microphone are opt-in. You can turn them on separately.
+2. Click **Test microphone** and speak. Watch the input meter. If it stays flat, expand **Microphone and startup settings**. In **Permissions**, allow microphone access for desktop apps. In **Sound**, choose the correct default input. Check the physical mute key. Retry after changing the input.
+3. Wait for **Listening for “Hey Orbit”**. Say **Hey Orbit**, pause for the chime, then say **Open Calculator**. The voice worker listens for a complete phrase. If you speak the whole command without a pause, it may miss it. **Hi Orbit** and **Okay Orbit** also work. Check your draft, press Send and review the preview. If a draft already exists, use **Insert last dictation**. Voice recognition can miss or mishear words.
+4. **Ctrl + Alt + M** starts dictation without the wake phrase. **Ctrl + Alt + Space** brings the window back. Both depend on shortcut availability. To hear responses, enable **Read new replies aloud** or use **Listen** on a reply. Windows voice output reads up to 2,200 characters and skips fenced code.
+5. With **Keep running when closed**, closing hides the app. Right-click the tray icon to disable listening or exit. Wake listening pauses during spoken replies, sleep and session lock. Preferences persist across normal exits. Reminders need ORBIT running and the PC awake. Windows can delay alerts. Overdue reminders appear when ORBIT returns.
+
+![Voice and startup controls](docs/voice.png)
+
+The offline recognizer uses the default microphone. The voice worker downloads versioned [Vosk binaries](https://pypi.org/project/vosk/0.3.45/) and the [small US English model](https://alphacephei.com/vosk/models) on request. It verifies both SHA-256 checksums before installation in the local ORBIT Speech folder. Recognition then runs locally. Audio is processed in memory and no recordings are stored. Submitted text follows your chat and action settings. For an alternative with no ORBIT speech download, choose **Use Windows speech instead**. This requires an installed English Windows recognizer. That option also enables wake listening.
+
+**Start with Windows** registers the installed launcher with the current user's Windows sign-in apps. It starts after sign-in. If Windows blocks it, open **Startup apps** and check that ORBIT is allowed. The installer also offers the startup option without microphone access. Installing an in-app update preserves the original uninstaller. If your original installer was older than 1.1, switch off startup and wake listening before uninstalling or run the latest Setup once to update the uninstaller.
 
 ### Boundaries and privacy
 
-The assistant supports a fixed set of actions. It cannot run arbitrary terminal instructions, send messages, make purchases, delete user files, read arbitrary webpages or automate clicks inside other apps. The chat model does not operate your computer. Voice recognition and output depend on the installed Windows speech components.
+The assistant supports a fixed set of actions. It cannot run arbitrary terminal instructions, send messages, make purchases, delete user files, read arbitrary webpages or automate clicks inside other apps. The chat model does not operate your computer. Windows voice output and the optional Windows recognizer depend on the installed speech components.
 
 File operations use Desktop, Documents, Pictures and Downloads. Search checks up to 20,000 entries, six subfolder levels and 25 results per search, with a six-second budget. Downloads organization previews up to 60 eligible top-level files per batch. It skips executables, shortcuts, links, unsupported names and conflicts. Undo tracks the last ten batches and skips changed or conflicting files. It may leave empty folders. New files use exclusive creation. Keep backups. Some redirected or cloud-only folders may be skipped. Windows and OneDrive may sync files you save to a synced folder.
 
@@ -128,7 +135,8 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | assistant.py and web/assistant.js | Command parsing, optional local planning, confirmation, action results and the assistant controls. |
 | deskfiles.py and computer.py | Known folders, bounded search, file operations, supported apps, media keys, PC status and live Wikipedia queries. |
 | schedule.py | Local routines, reminders and undo history. |
-| windows/Assistant.cs | Windows speech, wake phrase, tray icon, keyboard shortcut and capture. |
+| windows/Assistant.cs and windows/Voice.cs | Windows speech, audio worker control, tray, sign-in settings, hotkeys and capture. |
+| voice.py | Separate local speech worker, pack setup and verification, audio input, wake detection and draft transcription. |
 | jobs.py | One model worker with a queue, live per-chat progress and individual cancellation. |
 | windows/ | WinForms shell, WebView2 integration, icon and per-user installer. |
 | web/ | HTML, CSS, offline JavaScript, procedural planet and licensed Lucide icons and bundled KaTeX (see web/KATEX-LICENSE.txt). Model output is escaped before display. |
@@ -150,7 +158,7 @@ Run from source with Python 3.11+ using `python app.py`. Source mode opens your 
 
 On Windows x64 with Go 1.23+, .NET Framework 4.8, Inno Setup 6 and WebView2 Runtime, run `python tools/build.py`. Builds use the official embedded Python distribution and WebView2 SDK with pinned SHA-256 hashes. The outputs are dist/ORBIT.exe, dist/ORBIT-Setup.exe and dist/SHA256SUMS.txt. Python and WebView2 license files are in the extracted runtime. Only packaged Windows builds install updates.
 
-To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 1.0.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
+To publish the next version, test changes, update RELEASE.md and increment VERSION (for example to 1.1.1) in the same push to main. The release workflow builds on Windows, runs the tests and packaged smoke check, then publishes a new stable GitHub Release with a matching v tag. Never overwrite a published tag. Updating source alone is not a release. Use Actions → Build and release ORBIT → Run workflow to retry a failed unpublished version.
 
 On launch the app checks for a newer stable version if enabled. Manual checks show connection errors. **Download and restart** downloads only from the fixed public repository and checks the GitHub-reported SHA-256 checksum. The previous launcher is kept next to the new one as ORBIT.previous.exe. If restart fails, exit ORBIT and restore that file as ORBIT.exe. Back up the database before major upgrades. Future schema migrations must account for rollback.
 

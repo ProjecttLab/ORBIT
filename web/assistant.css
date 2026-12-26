@@ -373,3 +373,125 @@ body:not(.assistantMode) #planner,
   width: 100%;
   resize: vertical;
 }
+#wakeBadge {
+  border: 1px solid #2c3545;
+  background: #171d28;
+  color: #b8c3d8;
+  min-height: 32px;
+  padding-inline: 11px;
+  white-space: nowrap;
+}
+#wakeBadge[data-mode="armed"],
+#wakeBadge[data-mode="dictating"] {
+  background: #153436;
+  color: #96eee0;
+  border-color: #285455;
+}
+#wakeBadge[data-mode="fault"] {
+  color: #ffc084;
+  border-color: #714c33;
+  background: #322622;
+}
+#voiceCard,
+.voiceGroup {
+  border: 1px solid #303947;
+  border-radius: 14px;
+  background: #11151d;
+  overflow: hidden;
+}
+#voiceCard {
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+#voiceCard[data-mode="armed"],
+#voiceCard[data-mode="dictating"] {
+  background: #112229;
+  border-color: #245351;
+}
+.voiceTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.voiceTitle svg {
+  width: 22px;
+  height: 22px;
+  color: #79dacf;
+}
+#micLevel {
+  width: 100%;
+  height: 14px;
+  accent-color: #71dfc4;
+}
+#micLevel::-webkit-meter-bar {
+  background: #293544;
+  border: none;
+}
+#micLevel::-webkit-meter-optimum-value {
+  background: #63d5bd;
+}
+.voiceGroup .voiceOption {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 0;
+  text-align: left;
+  justify-content: space-between;
+  gap: 20px;
+}
+.voiceOption + .voiceOption {
+  border-top: 1px solid #262d38;
+}
+.voiceOption strong,
+.voiceOption small {
+  display: block;
+}
+.voiceOption small {
+  font-size: 12px;
+  color: #a6b0c2;
+  margin-top: 3px;
+}
+.voiceOption i {
+  width: 35px;
+  height: 20px;
+  background: #404958;
+  border-radius: 20px;
+  flex: none;
+  padding: 3px;
+}
+.voiceOption i:after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e2e6f0;
+}
+.voiceOption[aria-checked="true"] i {
+  background: #297970;
+}
+.voiceOption[aria-checked="true"] i:after {
+  margin-left: 15px;
+  background: white;
+}
+#voiceStart button {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#voiceStart p {
+  text-align: center;
+}
+#panel #voiceStatus {
+  color: #8ce6d0;
+}
+#voiceHelp summary {
+  cursor: pointer;
+}
+@media (max-width: 1140px) {
+  #wakeBadge #voiceLabel {
+    display: none;
+  }
+  #wakeBadge {
+    padding-inline: 8px;
+  }
+}
