@@ -15,6 +15,7 @@ const Desk = (() => {
     readReplies = false,
     lastRead = 0;
   let startup = false,
+    startupBlocked = false,
     packReady = false,
     useWindows = false,
     talkShortcut = false,
@@ -421,6 +422,16 @@ const Desk = (() => {
     badge.dataset.mode = voiceMode;
     badge.title = info[1] + " · Voice & tray";
     $("#voiceLabel").textContent = info[0];
+    const set = (key, label, value, disabled = false) => {
+      const el = panel.querySelector('[data-desk="' + key + '"]');
+      if (!el) return;
+      el.setAttribute("aria-checked", String(value));
+      el.disabled = disabled;
+      el.querySelector("strong").textContent = label;
+    };
+    set("startup", "Start with Windows", startup);
+    const warning = $("#startupWarning");
+    if (warning) warning.hidden = !startup || !startupBlocked;
     if (!$("#voiceCard")) return;
     const busy = voiceMode === "install";
     const testing = voiceMode === "meter";
@@ -441,14 +452,6 @@ const Desk = (() => {
       voiceMode,
     );
     $("#voiceStart").hidden = startup || wake || busy || testing || listening;
-    const set = (key, label, value, disabled = false) => {
-      const el = panel.querySelector('[data-desk="' + key + '"]');
-      if (!el) return;
-      el.setAttribute("aria-checked", String(value));
-      el.disabled = disabled;
-      el.querySelector("strong").textContent = label;
-    };
-    set("startup", "Start with Windows", startup);
     set("tray", "Keep running when closed", tray);
     set("read", "Read new replies aloud", readReplies);
     set("wake", "Listen for “Hey Orbit”", wake, busy);
@@ -476,18 +479,29 @@ const Desk = (() => {
       : "Dictate";
   }
 
+  const option = (key, caption) =>
+    '<button type="button" role="switch" aria-checked="false" class="voiceOption" data-desk="' +
+    key +
+    '"><span><strong></strong><small>' +
+    esc(caption) +
+    "</small></span><i></i></button>";
+  function loginOption() {
+    return (
+      option(
+        "startup",
+        "Open in the tray when you sign in. Microphone access is separate.",
+      ) +
+      '<div id="startupWarning" hidden><p>Windows has disabled startup for ORBIT. Turn it on in Startup apps.</p>' +
+      button("startupSettings", "Open Startup apps") +
+      "</div>"
+    );
+  }
   function voice() {
     if (!native)
       return show(
         "Voice & tray",
         "<p>Voice, tray and automatic startup are available in the installed Windows app.</p>",
       );
-    const option = (key, caption) =>
-      '<button type="button" role="switch" aria-checked="false" class="voiceOption" data-desk="' +
-      key +
-      '"><span><strong></strong><small>' +
-      esc(caption) +
-      "</small></span><i></i></button>";
     show(
       "Voice & tray",
       '<section id="voiceCard"><div class="voiceTitle">' +
@@ -512,7 +526,7 @@ const Desk = (() => {
         ) +
         "<p>Starts ORBIT in the tray at Windows sign-in and enables wake listening now and on future launches.</p></div>" +
         '<section class="voiceGroup">' +
-        option("startup", "Open in the tray when you sign in.") +
+        loginOption() +
         option("tray", "Right-click the tray icon to quit.") +
         option("wake", "Listen locally while ORBIT is running.") +
         option("read", "Use your Windows voice.") +
@@ -594,6 +608,7 @@ const Desk = (() => {
         talkShortcut,
         useWindows,
         focusShortcut,
+        startupBlocked = false,
       ] = msg
         .slice(8)
         .split(",")
@@ -844,6 +859,11 @@ const Desk = (() => {
   }
   return {
     init,
+    loginPanel: () =>
+      native
+        ? '<section class="voiceGroup">' + loginOption() + "</section>"
+        : "",
+    paintVoice,
     select,
     preview,
     sync,

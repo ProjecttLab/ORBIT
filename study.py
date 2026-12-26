@@ -26,8 +26,12 @@ LEARN = re.compile(
     r"^(?:please |hey orbit[, ]+)?(?:(?:i (?:want to|wanna|would like to|need to|wish to)|help me|how (?:can|do|should) i|let['’]s) )?(?:learn|study|start learning|master)\s+(.+)",
     re.IGNORECASE,
 )
-EDUCATION = re.compile(
-    r"\b(explain|why (?:do|does|is|are)|how (?:do|does)|understand|practice (?:questions?|problems?)|quiz|teach|revise|derive|derivation|proof|solve|step.by.step|exam|study|homework|interview prep|tutorial|flashcards?|study notes|learn|examples? of|what (?:is|are)|difference between|worked example|walk me through)\b",
+# Auto reserves a second reasoning pass for requests that ask for it.
+# A basic definition or comparison should start streaming directly.
+REASONING = re.compile(
+    r"\b(?:deep (?:study|dive)|in depth|in detail|detailed (?:explanation|solution)|"
+    r"proof|prove|derive|derivation|step[- ]by[- ]step|worked examples?|walk me through|"
+    r"teach me|quiz me|explain (?:each|every) step|solve and explain|from first principles)\b",
     re.IGNORECASE,
 )
 ALIAS = {
@@ -53,9 +57,9 @@ def is_question(question):
         return False
     # An available local trace already supplies the intermediate values.
     # Use the direct tutor for that explanation unless Deep study is selected.
-    if checks(question):
-        return False
-    return bool(EDUCATION.search(question) or ROAD.search(question))
+    return bool(REASONING.search(question) or ROAD.search(question)) and not checks(
+        question
+    )
 
 
 def options(topic, level="Beginner", days=28, minutes=45):

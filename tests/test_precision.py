@@ -294,7 +294,7 @@ class AppChecks(unittest.TestCase):
 
     def test_local_reference_for_a_stopped_model(self):
         with patch("brain.request", side_effect=ConnectionRefusedError()):
-            turn = self.send("Trace binary search for 44 in [1, 10, 44].")
+            turn = self.send("Trace binary search for 44 in [1, 10, 44]. Include Java code.")
         self.assertEqual(turn["state"], "interrupted")
         self.assertIn("found at zero-based index 2", turn["reference"])
         self.assertEqual(

@@ -150,7 +150,7 @@ def run(real=False):
                 assert "$5 to $12" in page.inner_text(".reply")
                 assert page.inner_text(".reply code") == "$x^2$"
                 remove("Math sample")
-                send("Trace binary search for 6 in [1, 4, 6, 10].")
+                send("Trace binary search for 6 in [1, 4, 6, 10]. Include Java code.")
                 page.wait_for_selector(".local-check:has-text('index 2 = 6')")
                 page.keyboard.press("Escape")
                 page.wait_for_selector(".notice:has-text('Stopped')")
@@ -232,8 +232,9 @@ def run(real=False):
                 page.wait_for_selector("#tasks", state="hidden")
                 click("close")
             else:
-                send("What is the capital city of Japan? Reply with one word.")
-                page.wait_for_selector(".reply:has-text('Tokyo')", timeout=55000)
+                send("Which planet is known as the Red Planet? Reply with one word.")
+                page.wait_for_selector(".reply:has-text('Mars')", timeout=55000)
+                assert page.evaluate("turns.at(-1).model") == "qwen3:1.7b"
                 print("Real model answer:", page.inner_text(".reply"))
             assert not errors, errors
             print("Passed", flush=True)

@@ -94,6 +94,8 @@ async function api(op, data = {}) {
 }
 function name(model) {
   if (model === "assistant") return "PC assistant";
+  if (model === "study") return "Local study notes";
+  if (model === "geography") return "GeoNames · offline";
   if (model === "guided") return "Guided roadmap";
   if (model === "calculator") return "Local calculator";
   if (model === "solver") return "Local solver";
@@ -249,6 +251,7 @@ function preferences() {
       "cpu",
       "panel-button",
     ) +
+      Desk.loginPanel() +
       '<button class="panel-button" data-desk="voice">' +
       icon("mic") +
       "Voice &amp; startup</button>" +
@@ -270,6 +273,7 @@ function preferences() {
         "secondary",
       ),
   );
+  Desk.paintVoice();
 }
 function memory() {
   const rows = state.notes
@@ -701,7 +705,7 @@ function taskPage() {
       "</div><p>ORBIT runs one model request at a time. You can keep working in other chats.</p>",
   );
 }
-async function syncJobs() {
+async function syncJobs(scroll = false) {
   const n = ++serial;
   clearTimeout(pollTimer);
   try {
@@ -712,8 +716,8 @@ async function syncJobs() {
     jobs = data.jobs;
     revision = data.revision;
     renderActivity();
-    if (changed) {
-      await Promise.all([refresh(), loadTurns()]);
+    if (changed || scroll) {
+      await Promise.all([refresh(), loadTurns(scroll)]);
       if (n !== serial) return;
       if (finished.some((j) => j.chat === chat)) Desk.maybeSpeak();
       const tool = data.tool;
@@ -764,27 +768,24 @@ async function ask({
     page = view;
   submitting = true;
   try {
-    if (
+    const classify =
       !plan &&
       !fresh &&
       Desk.route !== "chat" &&
-      message === promptBox.value.trim()
-    ) {
-      const preview = await api("prepare", {
-        message,
-        route: Desk.route,
-        id: old,
-      });
-      if (view !== page || old !== chat || dialog.open) return;
-      if (!preview.chat) return Desk.preview(preview, message);
-    }
-    const start = await api("start", {
+      message === promptBox.value.trim();
+    const start = await api(classify ? "send" : "start", {
       kind: "ask",
       message,
       id: fresh ? 0 : old,
       mode,
       plan,
+      route: Desk.route,
     });
+    if (start.preview) {
+      if (view === page && old === chat && !dialog.open)
+        return Desk.preview(start.preview, message);
+      return;
+    }
     if (view === page) {
       if (fresh) {
         drafts.set(old, promptBox.value);
@@ -798,9 +799,8 @@ async function ask({
       resize();
     } else if (!fresh && drafts.get(old)?.trim() === message)
       drafts.delete(old);
-    await syncJobs();
+    await syncJobs(view === page);
     if (view === page) {
-      await loadTurns(true);
       if (start.quick && chat === start.chat) Desk.maybeSpeak();
       if (!dialog.open) promptBox.focus();
     }
@@ -1024,7 +1024,26 @@ document.addEventListener("keydown", (e) => {
     } else ask().catch(issue);
   }
 });
-promptBox.addEventListener("input", resize);
+let warmTimer,
+  warmAfter = 0;
+promptBox.addEventListener("input", () => {
+  resize();
+  clearTimeout(warmTimer);
+  if (!state?.windows || !available() || Date.now() < warmAfter) return;
+  warmTimer = setTimeout(() => {
+    if (
+      document.hidden ||
+      document.activeElement !== promptBox ||
+      promptBox.value.trim().length < 12 ||
+      Desk.route === "assistant" ||
+      jobs.length ||
+      submitting
+    )
+      return;
+    warmAfter = Date.now() + 240000;
+    api("warm").catch(() => {});
+  }, 500);
+});
 panel.addEventListener("input", async (e) => {
   if (e.target.id === "search") {
     const n = ++queryN;
@@ -1058,12 +1077,18 @@ panel.addEventListener("change", async (e) => {
   }
 });
 async function init() {
-  await refresh();
   await syncJobs();
   Desk.init();
   promptBox.focus();
   window.chrome?.webview?.postMessage("ready");
   await models();
+  // Ollama can start after ORBIT when Windows signs in. Only check for the
+  // installed model when the window is restored. This does not load it.
+  if (state.windows) {
+    window.addEventListener("focus", () => {
+      if (!available()) models().catch(() => {});
+    });
+  }
   if (state.config.auto === "1") check(false);
   setInterval(
     () => api("heartbeat").catch(() => notify("Reopen ORBIT to reconnect.")),

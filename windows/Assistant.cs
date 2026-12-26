@@ -48,6 +48,7 @@ sealed partial class OrbitWindow {
     void SetupAssistant() {
         if (started) {SendOptions();return;}
         started=true;
+        Activated+=(s,e)=>{ if(!closing) SendOptions(); };
         trayMenu=new ContextMenuStrip();
         trayMenu.Items.Add("Show ORBIT",null,(s,e)=>BringBack());
         trayMenu.Items.Add("Dictate",null,(s,e)=>{BringBack();BeginDictation();});

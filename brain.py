@@ -54,6 +54,16 @@ def greeting(message, display_name=""):
         return (
             "Hello, " + display_name if display_name else "Hello"
         ) + "! What would you like to work on?"
+    if re.fullmatch(
+        r"(?:thanks|thank you)(?:[ ,]+orbit)?[!?. ]*", message, re.IGNORECASE
+    ):
+        return "You're welcome!"
+    if re.fullmatch(
+        r"(?:(?:hi|hey|hello)[ ,]+)?(?:orbit[ ,]+)?how are you(?: today)?[!?. ]*",
+        message,
+        re.IGNORECASE,
+    ):
+        return "I'm ready to help. What are you working on?"
     if re.search(
         r"(?:^|[.!?]\s+)(?:just|only) acknowledge[.! ]*$", message, re.IGNORECASE
     ):
@@ -139,7 +149,7 @@ def stream(
         else 2048
         if deep or schema
         else 1024,
-        "temperature": 0 if bench else 0.6 if deep else 0.2 if schema else 0.3,
+        "temperature": 0 if bench else 0.6 if deep else 0.2 if schema else 0.1,
     }
     # Reinforce the direct setting for 4B, which sometimes ignores think=False.
     direct = model == "qwen3:4b" and not (deep or bench or schema)

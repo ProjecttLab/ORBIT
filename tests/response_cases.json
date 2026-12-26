@@ -1,0 +1,11 @@
+[
+{"title":"Greeting","messages":["Hello"]},
+{"title":"Prompt after startup","messages":["What is the capital of Australia? Reply in one word."]},
+{"title":"Python","messages":["Explain the difference between a list and a tuple in Python."]},
+{"title":"Percentage change","messages":["What is the percentage increase from 80 to 100?"]},
+{"title":"Algorithm trace","messages":["Trace binary search for 11 in [2, 4, 6, 8, 9, 11, 15]."]},
+{"title":"Coding explanation","messages":["What is recursion in programming? Give a short example."]},
+{"title":"Letter","messages":["Write a polite message asking my professor for a two-day extension. Under 40 words."]},
+{"title":"Time budget","messages":["I have 75 minutes per day for 12 days. How many hours is that?"]},
+{"title":"Language","messages":["What is a compiler? Answer in two sentences."]}
+]

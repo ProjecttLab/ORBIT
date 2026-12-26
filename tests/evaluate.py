@@ -49,6 +49,7 @@ def run(args):
                         {
                             "version": VERSION,
                             "model": args.model,
+                            "answered_by": turn["model"],
                             "mode": args.mode,
                             "case": i,
                             "title": case["title"],

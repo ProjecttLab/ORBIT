@@ -48,6 +48,35 @@ Type: files; Name: "{app}\ORBIT.previous.exe"
 Type: filesandordirs; Name: "{localappdata}\ORBIT\builds"
 Type: filesandordirs; Name: "{localappdata}\ORBIT\WebView"
 [Code]
+var
+  TasksShown: Boolean;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Shortcut: String;
+begin
+  if (CurPageID = wpSelectTasks) and (not WizardSilent) and (not TasksShown) then
+  begin
+    TasksShown := True;
+    if WizardIsTaskSelected('desktopicon') then
+      Shortcut := 'desktopicon,'
+    else
+      Shortcut := '!desktopicon,';
+    { Keep the actual choice made in the app on reinstalls. }
+    if (not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjecttLab.ORBIT.Desktop_is1'))
+        or RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'ProjecttLab.ORBIT') then
+      WizardSelectTasks(Shortcut + 'startup')
+    else
+      WizardSelectTasks(Shortcut + '!startup');
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and TasksShown and (not WizardIsTaskSelected('startup')) then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'ProjecttLab.ORBIT');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then

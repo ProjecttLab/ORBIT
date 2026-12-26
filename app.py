@@ -79,6 +79,16 @@ class Orbit:
             return s.plans()
         if op == "study-progress":
             return s.mark(idx, data.get("index"), data.get("completed"))
+        if op == "warm":
+            if self.launcher:
+                self.jobs.warm()
+            return {}
+        if op == "send":
+            message = field(data, "message", 4000)
+            preview = self.assistant.prepare(message, idx, data.get("route", "auto"))
+            if not preview.get("chat"):
+                return {"preview": preview}
+            return self.jobs.start("ask", idx, message, data.get("mode", "auto"))
         if op == "prepare":
             return self.assistant.prepare(
                 field(data, "message", 4000), idx, data.get("route", "auto")
@@ -276,6 +286,32 @@ def serve(app, headless, smoke=False, startup=False):
             thread.join()
 
 
+def sync_installed_version(launcher):
+    """Reflect in-app updates only for this account's installed executable."""
+    if not launcher or not launcher.is_file():
+        return
+    import winreg
+
+    key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjecttLab.ORBIT.Desktop_is1"
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            key,
+            0,
+            winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE,
+        ) as entry:
+            folder = Path(winreg.QueryValueEx(entry, "InstallLocation")[0])
+            if not folder.is_absolute() or not (folder / "ORBIT.exe").samefile(
+                launcher
+            ):
+                return
+            if winreg.QueryValueEx(entry, "DisplayVersion")[0] != VERSION:
+                winreg.SetValueEx(entry, "DisplayVersion", 0, winreg.REG_SZ, VERSION)
+    except (OSError, TypeError, ValueError):
+        # The app is still usable if Setup metadata is absent or read-only.
+        return
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--launcher", type=Path)
@@ -322,6 +358,7 @@ def main():
                         64,
                     )
                 return
+            sync_installed_version(args.launcher)
         app = Orbit(args.data, args.launcher)
         serve(app, args.headless, startup=args.startup)
     if app.restart:

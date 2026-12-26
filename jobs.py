@@ -5,6 +5,7 @@ import time
 from dataclasses import dataclass, field
 from http.client import HTTPException
 
+import answers
 import brain
 import ordering
 import precision
@@ -52,6 +53,41 @@ class Jobs:
         self.installing = False
         self.tool_result = None
         self.revision = 0
+        self.warming = None
+        self.last_warm = {}
+
+    def warm(self):
+        """Preload an installed local model when typing, never at sign-in."""
+        with self.lock:
+            if self.installing or self.items or self.warming:
+                return
+            model = self.store.config()["model"]
+            now = time.monotonic()
+            if now - self.last_warm.get(model, -300) < 240:
+                return
+            self.last_warm[model] = now
+            self.warming = brain.Cancellation()
+            threading.Thread(
+                target=self._warm, args=(model, self.warming), daemon=True
+            ).start()
+
+    def _warm(self, model, stop):
+        try:
+            if not stop.is_set() and model in (brain.installed() or ()):
+                payload = {
+                    "model": model,
+                    "stream": False,
+                    "keep_alive": "5m",
+                    "options": {"num_ctx": 4096},
+                }
+                with brain.request("generate", payload, stop) as response:
+                    response.read(100000)
+        except (OSError, HTTPException, ValueError, brain.Cancelled):
+            # Actual requests have their own actionable model diagnostics.
+            pass
+        finally:
+            with self.lock:
+                self.warming = None
 
     def snapshot(self):
         with self.lock:
@@ -119,6 +155,8 @@ class Jobs:
                     if not quick:
                         quick = ordering.solve(question)
                         tag = "solver"
+                    if not quick and (direct := answers.local(question, mode)):
+                        tag, quick = direct
                 if j.output in ("json", "row"):
                     j.deep = False
                 j.question = question
@@ -185,6 +223,8 @@ class Jobs:
         with self.lock:
             j = self.items.get(job_id)
             if j:
+                if self.warming:
+                    self.warming.cancel()
                 j.cancel.cancel()
                 self._finish(j, "stopped")
             return self.snapshot()
@@ -202,6 +242,8 @@ class Jobs:
 
     def close(self):
         with self.lock:
+            if self.warming:
+                self.warming.cancel()
             for key in list(self.items):
                 self.stop(key)
 

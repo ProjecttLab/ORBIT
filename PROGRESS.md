@@ -1,5 +1,12 @@
 # Development report and acceptance checks
 
+## v1.2.0 · Faster routine answers and Windows startup
+
+- Auto sends ordinary questions directly to the local model and reserves deeper reasoning for explicit study requests. Complete matches for calculations, introductory CS topics, sorted search traces and selected capital names can be answered offline. Each reply identifies its source. The Windows editor can preload an installed model while you type. The request contains no draft text.
+- Settings has a separate Start with Windows switch. A fresh interactive setup selects this option. Silent setup still defaults to off. Existing users keep their choice. The check for a Windows-disabled entry is read-only. The installed launcher refreshes its own Installed apps version after an in-app update.
+- Local validation covered 103 unit tests and Chromium checks for the startup and voice controls with a simulated Windows bridge, previews, Stop, chat switching, drafts, calculations and roadmaps. Windows CI exercises installation, sign-in launch, restore, version synchronization, speech and uninstall.
+- The [response tests](docs/response-tests.md) compare v1.1.0 and three v1.2.0 runs. The seven local answers consistently finished under one second. Model requests still timed out in some runs. The results describe a small set of developer-selected prompts, with no claim of general parity with a hosted AI.
+
 ## v1.1.0 · Wake listening and Windows sign-in
 
 - In v1.0, wake mode reset on exit and required an installed Windows English recognizer. This release adds an optional offline Vosk worker, input meter, keyboard dictation, automatic rearming, recovery after device errors and sleep, and saved startup, tray and speech settings. The installer and in-app controls are per user. Wake and startup are disabled initially.

@@ -114,7 +114,7 @@ $flags = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
 Start-CheckedProgram '.\dist\ORBIT-Setup.exe' $flags
 Test-OrbitRegistration
 Test-OrbitStartMenu
-if (Get-OrbitStartup) {throw 'Startup should be off by default'}
+if (Get-OrbitStartup) {throw 'Fresh silent setup should leave startup off'}
 # Move only the shortcut made in the clean test account. Setup should restore it.
 Move-Item -LiteralPath $linkPath -Destination (Join-Path $env:RUNNER_TEMP 'old-orbit-shortcut.lnk')
 Start-CheckedProgram '.\dist\ORBIT-Setup.exe' ($flags + @('/TASKS="desktopicon,startup"'))
@@ -123,7 +123,10 @@ Test-OrbitStartMenu
 Write-Output 'Verified that Setup restores a missing Start shortcut.'
 Start-CheckedProgram ($wsh.CreateShortcut($linkPath).TargetPath) @('--smoke-test')
 Test-VoiceRuntime
+# An older in-app release replaces only ORBIT.exe. Normal launch must sync its version.
+Set-ItemProperty -Path $uninstall -Name DisplayVersion -Value '1.1.0'
 Test-LoginLaunch
+Test-OrbitRegistration
 # Simulate the old updater replacing the installed executable.
 Copy-Item '.\dist\ORBIT.exe' $app -Force
 Start-CheckedProgram $app @('--smoke-test')

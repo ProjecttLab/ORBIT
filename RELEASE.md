@@ -1,11 +1,9 @@
-ORBIT 1.1.0 • Voice and Windows startup
+ORBIT 1.2.0 for Windows 10 and 11 x64
 
-Open Settings → Voice & startup → Enable Hey Orbit at sign-in. This turns on launch in the tray after Windows sign-in, keeps ORBIT running when closed and sets up wake listening. These options start off and can be changed separately.
+**Start with Windows** is now directly in Settings. Turn it on after updating if it was off. A new interactive installation selects startup by default. You can uncheck it. ORBIT opens in the tray after you sign in. The microphone remains a separate choice under Voice & startup.
 
-The first setup needs internet to download and verify about 55 MB of English speech files from PyPI and Alpha Cephei. Recognition then works offline without Ollama or a Windows English recognizer. You can also select Windows speech under Microphone and startup settings.
+**Faster answers.** Auto spends less time on routine questions. ORBIT can handle more calculations, introductory programming questions and search traces locally. For other questions it can start loading your installed model while you type, without sending the draft. Choose Deep study for longer reasoning. Speed depends on your PC and the model.
 
-Wait for “Listening for Hey Orbit”. Say “Hey Orbit” on its own, wait for the chime, then speak your command. Review the draft before you send it. Voice accuracy varies. Try Test microphone and check Windows permissions if the meter stays flat.
+**Update** using Download and restart, or exit ORBIT from the tray and run ORBIT-Setup.exe. Your chats, models and previous startup choice are kept. The installed version shown in Windows refreshes on launch.
 
-Ctrl + Alt + M starts dictation when available. Ctrl + Alt + Space reopens ORBIT. Right-click the tray icon to turn off the microphone or exit.
-
-From 1.0.0 select Download and restart. For a fresh installation use ORBIT-Setup.exe. Windows may show an unknown publisher warning. The installer is unsigned. See SHA256SUMS.txt.
+The installer is unsigned. Windows may show an unknown publisher warning. Check SHA256SUMS.txt before installing.

@@ -52,6 +52,14 @@ sealed partial class OrbitWindow {
         } catch(Exception) {return false;}
     }
 
+    // Show a useful hint if Windows disabled the entry. Windows owns this flag.
+    static bool LoginDisabledByWindows() {
+        try {
+            byte[] status=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",RunName,null) as byte[];
+            return status!=null && status.Length>=4 && (status[0]==3 || status[0]==7);
+        } catch(Exception) {return false;}
+    }
+
     void SetLogin(bool enabled) {
         if(test) return;
         try {
@@ -71,7 +79,7 @@ sealed partial class OrbitWindow {
     string Bit(bool value) {return value?"1":"0";}
     void SendOptions() {
         Send("options:"+String.Join(",",Bit(StartsAtLogin()),Bit(keepRunning),Bit(wakeEnabled),
-            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered)));
+            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows())));
         Send("voiceState:"+voiceState);
     }
 
