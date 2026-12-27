@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Media;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -97,7 +98,7 @@ sealed partial class OrbitWindow {
         if(locked || suspended || closing)return;
         if(ring==null) {
             ring=new VoiceRing();
-            ring.Click+=(s,e)=>{ring.Hide();BringBack();};
+            ring.Click+=(s,e)=>{ring.Dismiss();BringBack();};
         }
         ring.Listen();
         Send("heardWake");
@@ -105,11 +106,11 @@ sealed partial class OrbitWindow {
     }
 
     void SignalRing(string message) {
-        if(ring==null || !ring.Visible)return;
+        if(ring==null || !ring.Showing)return;
         if(message=="refining")ring.Refine();
         else if(message.StartsWith("dictation:"))ring.Finish(true);
         else if(message.StartsWith("notice:") || message=="voiceState:fault")ring.Finish(false);
-        else if(message=="voiceState:off" || message=="voiceState:paused")ring.Hide();
+        else if(message=="voiceState:off" || message=="voiceState:paused")ring.Dismiss();
     }
 
     void Indicator(string state) {
@@ -362,6 +363,19 @@ sealed partial class OrbitWindow {
 // A small, non-activating indicator on the display under the pointer.
 // No transcript is shown over other applications.
 sealed class VoiceRing : Form {
+    [DllImport("user32.dll", SetLastError=true)]
+    static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    public bool Showing { get {return IsHandleCreated && IsWindowVisible(Handle);} }
+    public void Dismiss() {
+        clock.Stop();
+        if(IsHandleCreated)ShowWindow(Handle,0); // SW_HIDE
+    }
+
     readonly Timer clock=new Timer { Interval=33 };
     readonly Stopwatch elapsed=new Stopwatch();
     Color light;
@@ -383,10 +397,10 @@ sealed class VoiceRing : Form {
         Cursor=Cursors.Hand;
         AccessibleName="ORBIT voice";
         clock.Tick+=(s,e)=>{
-            if(elapsed.ElapsedMilliseconds>=lifetime)Hide();
+            if(elapsed.ElapsedMilliseconds>=lifetime)Dismiss();
             else Invalidate();
         };
-        VisibleChanged+=(s,e)=>{clock.Enabled=Visible;};
+        SetStyle(ControlStyles.Selectable,false);
     }
     protected override bool ShowWithoutActivation {get{return true;}}
     protected override CreateParams CreateParams {
@@ -398,10 +412,15 @@ sealed class VoiceRing : Form {
     }
     public void Listen() {
         var area=Screen.FromPoint(Control.MousePosition).WorkingArea;
-        Location=new Point(area.Right-Width-22,area.Top+22);
+        int x=area.Right-Width-22, y=area.Top+22;
         ready=false;
         SetLight(Color.FromArgb(63,208,255),75000,"Listening");
-        if(!Visible)Show();
+        // Present in one native operation, including on a desktop with no active window.
+        // HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER
+        if(SetWindowPos(Handle,new IntPtr(-1),x,y,Width,Height,0x0010|0x0040|0x0200)) {
+            clock.Start();
+            Invalidate();
+        }
     }
     public void Refine() {SetLight(Color.FromArgb(178,139,255),30000,"Refining speech");}
     public void Finish(bool ok) {
@@ -415,6 +434,10 @@ sealed class VoiceRing : Form {
         lifetime=duration;
         elapsed.Restart();
         Invalidate();
+    }
+    protected override void WndProc(ref Message message) {
+        if(message.Msg==0x0021) {message.Result=new IntPtr(3);return;} // MA_NOACTIVATE
+        base.WndProc(ref message);
     }
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e);

@@ -100,13 +100,16 @@ sealed partial class OrbitWindow : Form {
                         stage="Testing wake indicator with the main window hidden";
                         Hide();
                         WorkerMessage("woke");
-                        if(Visible || ring==null || !ring.Visible || ring.ShowInTaskbar || ring.ContainsFocus) {Fail("Wake indicator stole focus or was not displayed");return;}
+                        if(Visible) {Fail("Wake restored the main window");return;}
+                        if(ring==null || !ring.Showing) {Fail("Wake did not show a native ring");return;}
+                        if(ring.ShowInTaskbar) {Fail("Unexpected ring taskbar entry");return;}
+                        if(ring.ContainsFocus) {Fail("Ring received keyboard focus");return;}
                         WorkerMessage("refining");
                         ring.Update();
                         ring.Finish(true);
                         ring.Update();
                         Indicator("off");
-                        if(ring.Visible) {Fail("Wake indicator did not clear");return;}
+                        if(ring.Showing) {Fail("Wake indicator did not clear");return;}
                         Show();
                         stage="Testing greeting, offline Python roadmap, progress and reviewed project creation";
                         core.ExecuteScriptAsync(@"(() => {document.querySelector('#prompt').value='hello';

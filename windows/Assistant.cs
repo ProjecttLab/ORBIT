@@ -39,7 +39,7 @@ sealed partial class OrbitWindow {
     }
 
     void BringBack() {
-        if(ring!=null)ring.Hide();
+        if(ring!=null)ring.Dismiss();
         Show();
         if (WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal;
         Activate();
