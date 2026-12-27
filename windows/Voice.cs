@@ -2,6 +2,8 @@
 // The speech worker uses private pipes. No browser microphone permission.
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Media;
 using System.Text;
@@ -89,6 +91,27 @@ sealed partial class OrbitWindow {
         Send("voiceState:"+voiceState);
     }
 
+    VoiceRing ring;
+
+    void HeardWake() {
+        if(locked || suspended || closing)return;
+        if(ring==null) {
+            ring=new VoiceRing();
+            ring.Click+=(s,e)=>{ring.Hide();BringBack();};
+        }
+        ring.Listen();
+        Send("heardWake");
+        if(!test) SystemSounds.Asterisk.Play();
+    }
+
+    void SignalRing(string message) {
+        if(ring==null || !ring.Visible)return;
+        if(message=="refining")ring.Refine();
+        else if(message.StartsWith("dictation:"))ring.Finish(true);
+        else if(message.StartsWith("notice:") || message=="voiceState:fault")ring.Finish(false);
+        else if(message=="voiceState:off" || message=="voiceState:paused")ring.Hide();
+    }
+
     void Indicator(string state) {
         voiceState=state;
         if(trayIcon!=null && !closing)
@@ -117,6 +140,7 @@ sealed partial class OrbitWindow {
     }
 
     void EndVoice() {
+        if(ring!=null){ring.Dispose();ring=null;}
         if(!test) {
             SystemEvents.SessionSwitch-=SessionChanged;
             SystemEvents.PowerModeChanged-=PowerChanged;
@@ -235,7 +259,7 @@ sealed partial class OrbitWindow {
         else if(msg=="micError") VoiceFault("No audio input. Check the default microphone and desktop app access in Windows.",true);
         else if(msg=="armed") { Indicator("armed");Send("wakeOn"); }
         else if(msg=="listen") {Indicator("dictating"); Send("listen");}
-        else if(msg=="woke") {BringBack();Send("heardWake");SystemSounds.Asterisk.Play();}
+        else if(msg=="woke") HeardWake();
         else if(msg.StartsWith("level:")) {attempts=0; Send(msg);}
         else if(msg=="refining" || msg.StartsWith("alternate:") || msg.StartsWith("partial:") || msg.StartsWith("tested:") || msg.StartsWith("dictation:") || msg.StartsWith("notice:") ||
                 msg.StartsWith("download:") || msg=="idle") Send(msg);
@@ -332,5 +356,100 @@ sealed partial class OrbitWindow {
         else if(value=="startupSettings") OpenSoundPage("startupapps");
         else return false;
         return true;
+    }
+}
+
+// A small, non-activating indicator on the display under the pointer.
+// No transcript is shown over other applications.
+sealed class VoiceRing : Form {
+    readonly Timer clock=new Timer { Interval=33 };
+    readonly Stopwatch elapsed=new Stopwatch();
+    Color light;
+    int lifetime;
+    bool ready;
+    public VoiceRing() {
+        FormBorderStyle=FormBorderStyle.None;
+        ShowInTaskbar=false;
+        TopMost=true;
+        StartPosition=FormStartPosition.Manual;
+        AutoScaleMode=AutoScaleMode.None;
+        ClientSize=new Size(80,80);
+        using(var outline=new GraphicsPath()) {
+            outline.AddEllipse(1,1,78,78);
+            Region=new Region(outline);
+        }
+        BackColor=Color.FromArgb(10,16,31);
+        DoubleBuffered=true;
+        Cursor=Cursors.Hand;
+        AccessibleName="ORBIT voice";
+        clock.Tick+=(s,e)=>{
+            if(elapsed.ElapsedMilliseconds>=lifetime)Hide();
+            else Invalidate();
+        };
+        VisibleChanged+=(s,e)=>{clock.Enabled=Visible;};
+    }
+    protected override bool ShowWithoutActivation {get{return true;}}
+    protected override CreateParams CreateParams {
+        get {
+            var p=base.CreateParams;
+            p.ExStyle|=0x08000000 | 0x00000080; // NOACTIVATE, TOOLWINDOW
+            return p;
+        }
+    }
+    public void Listen() {
+        var area=Screen.FromPoint(Control.MousePosition).WorkingArea;
+        Location=new Point(area.Right-Width-22,area.Top+22);
+        ready=false;
+        SetLight(Color.FromArgb(63,208,255),75000,"Listening");
+        if(!Visible)Show();
+    }
+    public void Refine() {SetLight(Color.FromArgb(178,139,255),30000,"Refining speech");}
+    public void Finish(bool ok) {
+        ready=ok;
+        SetLight(ok?Color.FromArgb(76,240,183):Color.FromArgb(255,185,80),
+                 ok?10000:2500,ok?"Click to review draft":"Check voice input");
+    }
+    void SetLight(Color color,int duration,string label) {
+        AccessibleName="ORBIT · "+label;
+        light=color;
+        lifetime=duration;
+        elapsed.Restart();
+        Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        var g=e.Graphics;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        float angle=(float)(elapsed.Elapsed.TotalSeconds*230.0-90.0);
+        using(var rim=new Pen(Color.FromArgb(85,light),1.5f))g.DrawEllipse(rim,9,9,62,62);
+        for(int j=0;j<2;j++) {
+            var tint=j==0?light:Color.FromArgb(107,120,255);
+            float head=angle+j*180;
+            for(int i=0;i<26;i++){
+                float a=head-5*(26-i);
+                using(var halo=new Pen(Color.FromArgb(2+2*i,tint),11f))
+                    g.DrawArc(halo,9,9,62,62,a,6);
+                using(var edge=new Pen(Color.FromArgb(5+10*i,tint),2.8f))
+                    g.DrawArc(edge,9,9,62,62,a,5.6f);
+            }
+            using(var dot=new Pen(Color.White,3f)){
+                dot.EndCap=LineCap.Round;
+                g.DrawArc(dot,9,9,62,62,head-5,5);
+            }
+        }
+        using(var pen=new Pen(light,2.8f)) {
+            pen.StartCap=pen.EndCap=LineCap.Round;
+            if(ready)g.DrawLines(pen,new Point[]{new Point(29,40),new Point(37,48),new Point(52,32)});
+            else {
+                for(int i=-2;i<=2;i++) {
+                    float h=4+(2-Math.Abs(i))*3+(float)Math.Sin(angle*0.053+i*1.4)*2;
+                    g.DrawLine(pen,40+i*6,40-h,40+i*6,40+h);
+                }
+            }
+        }
+    }
+    protected override void Dispose(bool disposing) {
+        if(disposing)clock.Dispose();
+        base.Dispose(disposing);
     }
 }

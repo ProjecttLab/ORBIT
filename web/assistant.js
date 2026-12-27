@@ -61,6 +61,9 @@ const Desk = (() => {
       "Save last answer as Study notes.md in Documents",
     ],
     ["camera", "Screenshot", "Take a screenshot"],
+    ["app-window", "Installed game", "Open the game called Minecraft Launcher"],
+    ["globe", "Find email", "Open Gmail and find emails from Aman"],
+    ["file-text", "Draft code", "Open VS Code and write a Python function to reverse a list"],
     ["book-open", "Live excerpts", "Research binary search"],
     ["volume-2", "Volume", "Volume up"],
     ["settings", "Settings", "Open Bluetooth settings"],
@@ -170,7 +173,7 @@ const Desk = (() => {
     show(
       "Running actions",
       '<div class="live" role="status">Working through the reviewed steps…</div><p>Stop skips any remaining steps. Completed actions stay in place.</p>' +
-        button("halt", "Stop remaining steps", "square"),
+        button("halt", "Stop", "square"),
     );
     try {
       const outcome = await call("execute", { token: work.token });
@@ -235,7 +238,7 @@ const Desk = (() => {
         "<h3>Try a command</h3>" +
         examples() +
         "<p>Choose an example to edit. Use “then” for up to six steps. Files stay in Desktop, Documents, Pictures and Downloads. You can also open a website by domain name.</p>" +
-        "<details><summary>Supported tools</summary><p>Notepad, Calculator, Paint, File Explorer, VS Code, Chrome, Edge, Firefox, Word, Excel and PowerPoint. Apps must already be installed.</p><p>Try “Open sound settings”, “Volume down”, “Toggle mute”, “Next track”, “Open Downloads”, “Search Google for internships” or “Research the Moon”. Research retrieves English Wikipedia excerpts.</p></details>" +
+        "<details><summary>Supported tools</summary><p>Notepad, Calculator, Paint, File Explorer, VS Code, Chrome, Edge, Firefox, Word, Excel and PowerPoint. Use the exact name from Windows Start for other apps and games. Try “Open WhatsApp” or “Open YouTube and play a piano tutorial”. Choose a match to play in YouTube. Gmail searches open in your browser. VS Code drafts use Ollama and create a new text file in Documents.</p><p>Try “Open sound settings”, “Volume down”, “Toggle mute”, “Next track”, “Open Downloads”, “Search Google for internships” or “Research the Moon”. Research retrieves English Wikipedia excerpts.</p></details>" +
         (board.batches.length
           ? "<h3>Undo Downloads moves</h3>" +
             board.batches
@@ -554,7 +557,7 @@ const Desk = (() => {
         '<section class="voiceGroup">' +
         loginOption() +
         option("tray", "Right-click the tray icon to quit.") +
-        option("wake", "Listen locally while ORBIT is running.") +
+        option("wake", "Say Hey Orbit. A glowing ring appears at the top right. Click the green check to review your draft.") +
         option(
           "enhance",
           "Refine live English drafts offline. Compare both versions in Voice & tray.",
@@ -634,7 +637,7 @@ const Desk = (() => {
     const live = $("#voicePreview");
     if (msg === "refining") {
       liveNote = "Refining transcript offline…";
-      if (!dialog.open) notify(liveNote);
+      if (!dialog.open && !wake) notify(liveNote);
       return paintVoice();
     }
     if (msg.startsWith("alternate:")) {
@@ -703,14 +706,14 @@ const Desk = (() => {
     } else if (msg === "heardWake") {
       voiceNote = "Wake phrase detected. Speak after the chime.";
       if ($("#voiceCard") && dialog.open) close();
-      notify("Hey Orbit detected. Speak now…");
+      // The native ring gives wake feedback without taking focus.
     } else if (msg.startsWith("notice:")) {
       voiceNote = msg.slice(7);
       notify(voiceNote);
     } else if (msg === "listen" || msg === "idle") {
       listening = msg === "listen";
       pendingAlternate = "";
-      if (listening) notify("Listening…");
+      if (listening && !wake) notify("Listening…");
     } else if (msg === "wakeOn" || msg === "wakeOff") wake = msg === "wakeOn";
     else if (msg === "speaking" || msg === "silent")
       speaking = msg === "speaking";

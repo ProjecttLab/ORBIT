@@ -13,6 +13,8 @@ from pathlib import Path
 from urllib.parse import quote_plus
 
 import brain
+import catalog
+import commands as phrases
 import computer
 import deskfiles
 import schedule
@@ -35,6 +37,8 @@ ALIASES = {
     "my computer": "file explorer",
     "this pc": "file explorer",
     "you tube": "youtube",
+    "whats app": "whatsapp",
+    "g mail": "gmail",
     "git hub": "github",
 }
 SOUND = {
@@ -49,9 +53,9 @@ SOUND = {
     "pause music": "play or pause",
     "play music": "play or pause",
 }
-HELP = "Try “Open Notepad”, “Find my resume”, “Create a Python project called Lab on Desktop” or “Remind me in 15 minutes to stretch”."
+HELP = "Try the app or game name shown in Windows Start, “Search Gmail for invoices” or “Open VS Code and write a Python calculator”. Use Plan with AI for other wording."
 LOCATION = r"(?:\s+(?:on|in|under|to) (?:the |my )?(desktop|downloads|documents|pictures)(?: folder)?)$"
-SPLIT = r"(?:;\s*|\n+|,?\s+(?:and then|then|and)\s+)(?=(?:please )?(?:open|launch|bring up|give me|alert me|search|look up|research|remind|create|make|save|organise|organize|find|take|show|set|explain|ask|start|volume|check|tell me|teach|system status|toggle mute|play or pause|next track|previous track|battery status|undo)\b)"
+SPLIT = r"(?:;\s*|\n+|,?\s+(?:and then|then|and)\s+)(?=(?:please )?(?:open|launch|bring up|give me|alert me|search|look up|research|remind|create|make|save|organise|organize|find|take|show|set|explain|ask|start|volume|check|tell me|teach|system status|toggle mute|play or pause|play .+? (?:in|on) you ?tube|draft in vs code|next track|previous track|battery status|undo)\b)"
 
 
 @dataclass(frozen=True)
@@ -99,12 +103,7 @@ def spoken_shortcuts(text):
 
 
 def split(text):
-    text = re.sub(
-        r"^open (youtube|google|github|wikipedia) and search (?:for )?",
-        r"search \1 for ",
-        spoken_shortcuts(clean(text)),
-        flags=re.IGNORECASE,
-    )
+    text = phrases.combine(phrases.normalize(spoken_shortcuts(clean(text))))
     return [clean(x) for x in re.split(SPLIT, text, flags=re.IGNORECASE)]
 
 
@@ -184,6 +183,13 @@ def parse(raw, multi=False):
     )
     if timer and "timer" in low:
         return parse(f"Remind me in {timer[1]} {timer[2]} Timer finished")
+    query = phrases.search(text, computer.SEARCH["youtube"])
+    if query:
+        title, url = query
+        return Step("web", title, url, url)
+    code = re.fullmatch(r"draft in vs code (.+)", text, re.I)
+    if code:
+        return Step("code", "Draft code locally and open in VS Code", value=code[1])
     search = re.fullmatch(
         r"(?:search (?:the )?(google|youtube|github|web|wikipedia)(?: for)?|google|look up on google) (.+)",
         text,
@@ -208,7 +214,10 @@ def parse(raw, multi=False):
         low,
     )
     if opened:
-        name = ALIASES.get(opened[1], opened[1])
+        target = re.sub(r"^(?:(?:this |a )?(?:game|app) (?:called |named )?)", "", opened[1])
+        if target != "whats app":
+            target = target.removesuffix(" app")
+        name = ALIASES.get(target, target)
         if name in computer.APPS:
             return Step(
                 "app",
@@ -216,6 +225,11 @@ def parse(raw, multi=False):
                 "Use the installed Windows application.",
                 name,
             )
+        if name == "whatsapp":
+            match = catalog.lookup(name, suggest=False)
+            if match:
+                return Step("installed", "Open " + match[0], "Windows Start menu", match)
+            name = "whatsapp web"
         if name in computer.SITES:
             return Step(
                 "web",
@@ -247,6 +261,10 @@ def parse(raw, multi=False):
         ):
             url = "https://" + name.removeprefix("https://").rstrip("/") + "/"
             return Step("web", "Open website in your browser", url, url)
+        match = catalog.lookup(name)
+        if match:
+            source = "Steam" if match[1] == "steam" else "Windows Start menu"
+            return Step("installed", "Open " + match[0], source + " · " + match[2], match)
     if re.fullmatch(
         r"(?:organize|organise|sort|tidy(?: up)?|clean up) (?:my |the )?downloads(?: folder| by type)?",
         low,
@@ -350,6 +368,9 @@ COMMAND_SCHEMA = {
 PLANNER = """Convert the user's Windows tasks to English commands in order. Use only these patterns:
 Open APP
 Search YouTube for TOPIC
+Search Gmail for emails from NAME
+Search Gmail for TOPIC
+Draft in VS Code TASK
 Search Google for TOPIC
 Research TOPIC
 Find files named NAME
@@ -385,6 +406,8 @@ def validate_suggestion(raw):
             step = parse(command)
             if not step or step.kind not in {
                 "app",
+                "installed",
+                "code",
                 "web",
                 "folder",
                 "research",
@@ -399,6 +422,7 @@ def validate_suggestion(raw):
             if (
                 step.kind == "web"
                 and step.value not in computer.SITES.values()
+                and not step.value.startswith(phrases.GMAIL)
                 and not step.value.startswith(tuple(computer.SEARCH.values()))
             ):
                 raise ValueError
@@ -489,15 +513,16 @@ class Assistant:
             raise ValueError("Choose Auto, Chat or Assistant.")
         if route == "chat":
             return {"chat": True}
-        parts = split(cmd)
-        steps = [parse(x, len(parts) > 1) for x in parts] if len(cmd) <= 1200 else []
+        parts = split(cmd) if len(cmd) <= 1200 else []
+        if len(parts) > 6:
+            raise ValueError("Use up to six supported actions separated by “then”.")
+        steps = [parse(x, len(parts) > 1) for x in parts]
         if not steps or not any(t and t.kind != "chat" for t in steps):
             if route == "auto":
                 return {"chat": True}
             raise ValueError(HELP)
         if (
-            len(steps) > 6
-            or steps.count(None)
+            steps.count(None)
             or sum(s.kind == "chat" for s in steps) > 1
         ):
             raise ValueError(
@@ -521,6 +546,20 @@ class Assistant:
         return {"token": key, "steps": [s.public() for s in ready]}
 
     def resolve(self, s, chat):
+        if s.kind == "code":
+            task = s.value
+            if re.fullmatch(r"(?:(?:a |the )?(?:\w+ )?(?:code|program|script) (?:for |to )?)?(?:this|it|that)", task, re.I):
+                turns = self.store.turns(chat) if chat else []
+                previous = next((t["answer"] for t in reversed(turns)
+                                 if t["model"] != "assistant" and t["answer"]), "")
+                if not previous:
+                    raise ValueError("Describe what the program should do, or ask in a chat with an earlier answer.")
+                task = "Write code based on the previous answer:\n" + previous[:2500]
+            name = "ORBIT-Draft-" + secrets.token_hex(5) + ".txt"
+            path = deskfiles.allowed_dir(self.roots["documents"]) / name
+            detail = task + "\n\nNew plain text file: " + str(path)
+            detail += "\nUses your local Ollama model. Review the code before saving it as source. ORBIT will not run it."
+            return Step(s.kind, s.title, detail, (path, task))
         if s.kind in ("sort", "undo"):
             root = self.roots["downloads"]
             batch_id = 0
@@ -622,7 +661,7 @@ class Assistant:
                     "This preview expired or has already run. Preview the command again."
                 )
             _, cmd, chat, steps = plan
-            cancel = threading.Event()
+            cancel = brain.Cancellation()
             self.active = cancel
         try:
             with self.jobs.lock:
@@ -678,6 +717,45 @@ class Assistant:
 
     def perform(self, s, cancel, results):
         value = s.value
+        if s.kind == "installed":
+            catalog.launch(value)
+            return "Sent to Windows · " + s.title
+        if s.kind == "code":
+            path, task = value
+            editor = computer.executable("vs code")
+            model = self.store.config()["model"]
+            if model not in (brain.installed() or []):
+                raise ValueError("Start Ollama and install the selected model in Model setup.")
+            output = []
+            try:
+                stats = brain.stream(
+                    model,
+                    [
+                        {"role": "system", "content": "Draft a single source file. Return just the code without Markdown fences. Use comments for any explanation."},
+                        {"role": "user", "content": task},
+                    ],
+                    output.append, cancel,
+                )
+            except brain.Cancelled:
+                return "Stopped before saving code."
+            except TimeoutError as exc:
+                raise ValueError("Code generation timed out. Try a smaller request.") from exc
+            if cancel.is_set():
+                return "Stopped before saving code."
+            body = "".join(output).strip()
+            fenced = re.fullmatch(r"```[^\n]*\n(.*?)\n```", body, re.S)
+            if fenced:
+                body = fenced[1].strip()
+            if not body or stats.get("truncated"):
+                raise ValueError("The model did not finish the draft. Try a smaller request.")
+            deskfiles.write_new(path, (body + "\n").encode("utf-8"))
+            if cancel.is_set():
+                return "Stopped after saving the draft to " + str(path)
+            try:
+                subprocess.Popen([str(editor), "--new-window", str(path)], cwd=editor.parent)
+            except OSError:
+                return "Saved the draft to " + str(path) + ". Could not open VS Code."
+            return "Draft sent to VS Code · " + str(path) + "\nReview the code before use. Nothing was executed."
         if s.kind == "status":
             return computer.status()
         if s.kind in ("app", "media", "settings", "web", "folder"):
@@ -765,7 +843,7 @@ class Assistant:
             with self.guard:
                 self.pending.pop(data.get("token", ""), None)
                 if data.get("running") and self.active:
-                    self.active.set()
+                    self.active.cancel()
             return {}
         if op == "reveal":
             files = self.found.get(idx, [])

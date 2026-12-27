@@ -1,11 +1,11 @@
-ORBIT 1.3.0 for Windows 10 and 11 x64
+ORBIT 1.4.0 for Windows 10 and 11 x64
 
-**Live offline dictation.** See the current words as you speak. Pause briefly between phrases and pause longer to finish. You have up to one minute per draft. Recognition never sends a message or runs a command on its own.
+**Hey Orbit without a window popping up.** A light circles a small ring at the top right of the screen. Blue means listening, purple means refining speech and amber means the microphone needs attention. Click the green check or use Ctrl + Alt + Space to review your draft. Voice commands still require review.
 
-**Wake and speak.** Try “Hey Orbit, open Calculator” in one breath. If ORBIT misses you, pause after “Hey Orbit” for the chime or press Ctrl + Alt + M to bypass wake detection.
+**More flexible commands.** ORBIT checks supported Windows Start apps and some Steam shortcuts by name. Try “Open WhatsApp”, “Open the game called Minecraft Launcher” or “Open Gmail and find emails from Aman then open YouTube and play a Python tutorial”. Choose a result in YouTube to play it. Gmail opens in the browser. ORBIT does not read your inbox.
 
-**Optional Enhanced English.** Open Settings → Voice & startup and enable Enhanced English · Moonshine. This adds an offline second pass for short phrases. Download size is about 133 MB plus the 55 MB standard pack if missing. The first setup can take several minutes. Afterward, speech stays on your computer. Wake listening is a separate switch.
+**Code drafts.** Try “Open VS Code and write a Python function to reverse a list”. Requires VS Code and a local Ollama model. Review the new text file in Documents before saving as source. ORBIT does not run the code.
 
-The two passes can disagree. Open Voice & tray → Compare alternate transcript to review the other wording when available. Check names, numbers and commands before sending.
+Short speech commands now have stricter checks before a familiar shortcut can replace what you said. Review names carefully. No personal speech training is required.
 
-Update from 1.2.0 using Download and restart. For a fresh installation use ORBIT-Setup.exe. Windows may show an unknown publisher warning. The installer is unsigned. See SHA256SUMS.txt.
+Update from 1.3.0 using Download and restart. For a fresh installation, use ORBIT-Setup.exe. Windows may show an unknown publisher warning. The installer is unsigned. See SHA256SUMS.txt.

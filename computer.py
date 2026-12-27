@@ -43,7 +43,7 @@ SITES = {
     "linkedin": "https://www.linkedin.com/",
     "stackoverflow": "https://stackoverflow.com/",
     "leetcode": "https://leetcode.com/",
-    "whatsapp": "https://web.whatsapp.com/",
+    "whatsapp web": "https://web.whatsapp.com/",
     "chatgpt": "https://chatgpt.com/",
 }
 SEARCH = {

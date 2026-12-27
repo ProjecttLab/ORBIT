@@ -1,5 +1,6 @@
 """Private voice worker. No audio files, network access only in explicit pack setup."""
 
+import commands
 import ctypes as c
 import hashlib
 import json
@@ -486,18 +487,24 @@ def draft(text):
             text,
             flags=re.IGNORECASE,
         )
-    # Keep corrections scoped to explicit app commands.
-    if re.match(r"^(?:please )?(?:open|launch|start) ", text, re.IGNORECASE):
-        text = re.sub(
-            r"\b(?:vee ess code|v s code|vs code)\b",
-            "VS Code",
-            text,
-            flags=re.IGNORECASE,
-        )
-        text = re.sub(r"\bgit hub\b", "GitHub", text, flags=re.IGNORECASE)
-        text = re.sub(r"\bnote pad\b", "Notepad", text, flags=re.IGNORECASE)
-        text = re.sub(r"\byou tube\b", "YouTube", text, flags=re.IGNORECASE)
+    text = commands.normalize(text)
     return text.strip()[:4000]
+
+
+def rescore(text, short):
+    """A constrained decoder can force any phrase onto a known shortcut."""
+    if short not in SHORT or text in SHORT:
+        return text
+    first, other = draft(text).casefold(), short.casefold()
+    if first == other:
+        return short
+    a, b = first.split(), other.split()
+    if (not a or a[0] != b[0] or len(a) != len(b)
+            or re.search(r"\b(?:not|never|no|without|except)\b|\d", first)):
+        return text
+    if all(SequenceMatcher(None, x, y).ratio() >= 0.83 for x, y in zip(a, b)):
+        return short
+    return text
 
 
 def protect_original(first, other, confidence):
@@ -609,8 +616,7 @@ class Session:
             self.engine.reset(rec)
             self.engine.process(rec, bytes(self.recent), len(self.recent))
             short = json.loads(self.engine.final(rec)).get("text", "")
-            if short in SHORT and text not in SHORT:
-                text = short
+            text = rescore(text, short)
         if done and text:
             self.segments.append(text)
             if self.refine:
@@ -658,7 +664,9 @@ class Session:
                         or re.search(r"\b(.{3,32}?)\1{3,}", candidate)
                     ):
                         candidate = original
-                    if protect_original(draft(original), draft(candidate), confidence):
+                    if (protect_original(draft(original), draft(candidate), confidence)
+                            or (re.match(r"^(open|launch|start) ", draft(original), re.I)
+                                and not re.match(r"^(open|launch|start) ", draft(candidate), re.I))):
                         parts.append(original)
                         alternate.append(candidate)
                     else:

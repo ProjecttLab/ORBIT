@@ -97,6 +97,17 @@ sealed partial class OrbitWindow : Form {
                         AssistantMessage("trayOn");
                         if(!keepRunning || trayIcon==null || !trayIcon.Visible) {Fail("Tray setup failed");return;}
                         AssistantMessage("trayOff");
+                        stage="Testing wake indicator with the main window hidden";
+                        Hide();
+                        WorkerMessage("woke");
+                        if(Visible || ring==null || !ring.Visible || ring.ShowInTaskbar || ring.ContainsFocus) {Fail("Wake indicator stole focus or was not displayed");return;}
+                        WorkerMessage("refining");
+                        ring.Update();
+                        ring.Finish(true);
+                        ring.Update();
+                        Indicator("off");
+                        if(ring.Visible) {Fail("Wake indicator did not clear");return;}
+                        Show();
                         stage="Testing greeting, offline Python roadmap, progress and reviewed project creation";
                         core.ExecuteScriptAsync(@"(() => {document.querySelector('#prompt').value='hello';
                         document.querySelector('#send').click();

@@ -25,6 +25,7 @@ sealed partial class OrbitWindow {
     bool keepRunning, wakeEnabled, closing, registered, started;
 
     void Send(string value) {
+        SignalRing(value);
         if (!closing && !IsDisposed && view.CoreWebView2!=null)
             view.CoreWebView2.PostWebMessageAsString(value);
     }
@@ -38,6 +39,7 @@ sealed partial class OrbitWindow {
     }
 
     void BringBack() {
+        if(ring!=null)ring.Hide();
         Show();
         if (WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal;
         Activate();
@@ -122,10 +124,8 @@ sealed partial class OrbitWindow {
                     if(e.Result.Confidence<0.53) return;
                     OnUi(()=>{
                         if(engine!=recognizer || !wakeEnabled || (voice!=null && voice.State==SynthesizerState.Speaking))return;
-                        BringBack();
-                        Send("heardWake");
+                        HeardWake();
                         Mic(false);
-                        SystemSounds.Asterisk.Play();
                     });
                 };
             } else {

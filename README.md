@@ -35,6 +35,11 @@ Click **Assistant** in the sidebar for a new command or choose a mode above your
 
 | Try typing | What happens after approval |
 | --- | --- |
+| Open the game called Minecraft Launcher | Looks for the installed title in Windows Start. Some Steam shortcuts also work. Use the exact display name. |
+| Open WhatsApp | Tries the installed app first. The preview shows WhatsApp Web when the app is unavailable. |
+| Open Gmail and find emails from Aman | Opens a sender search in Gmail in the default browser. Sign in if needed and check the account. |
+| Open YouTube and play a Python tutorial | Opens results so you can select the video to play. |
+| Open VS Code and write a Python function to reverse a list | After approval, asks your selected local Ollama model for a draft. Opens a new text file in Documents with VS Code. Review it and use Save As to choose a source extension. |
 | Open VS Code then open GitHub | Launches an installed app and opens a website in your browser. Actions lists the supported apps. |
 | Find my resume in Documents | Searches file names. Click Show beside a numbered match to select it in Explorer. |
 | Create a Python project called First on Desktop | Creates a folder with main.py and README.md. Running Python is up to you. |
@@ -57,7 +62,7 @@ Click **Assistant** in the sidebar for a new command or choose a mode above your
 
 1. Open **Settings → Voice & startup**. **Enable Hey Orbit at sign-in** starts setup now and registers ORBIT in the tray for your Windows account. The first download needs internet, about 55 MB of data and around 200 MB of free space for installation. Microphone access is optional. You can start ORBIT with Windows without enabling voice.
 2. Click **Test microphone** and speak. Watch the input meter. If it stays flat, expand **Microphone and startup settings**. In **Permissions**, allow microphone access for desktop apps. In **Sound**, choose the correct default input. Check the physical mute key. Retry after changing the input.
-3. Wait for **Listening for “Hey Orbit”**. Try **Hey Orbit, open Calculator** in one breath. ORBIT can recover speech following a recognized wake phrase from a short memory buffer. If it misses you, say **Hey Orbit**, wait for the chime and then give your command. You can also try **Hi Orbit** or **Okay Orbit**. Review your draft and press Send to see the action preview.
+3. Wait for **Listening for “Hey Orbit”**. Try **Hey Orbit, open Calculator** in one breath. ORBIT can recover speech following a recognized wake phrase from a short memory buffer. If it misses you, say **Hey Orbit**, wait for the chime and then give your command. You can also try **Hi Orbit** or **Okay Orbit**. A blue light travels around a small ring at the top right of the display under the pointer. Purple means enhanced speech is refining the text. An amber ring signals a problem. Click the green check within ten seconds or press **Ctrl + Alt + Space** to review the draft. Press Send to see the action preview.
 4. **Ctrl + Alt + M** starts dictation without the wake phrase. **Ctrl + Alt + Space** brings the window back. Both depend on shortcut availability. To hear responses, enable **Read new replies aloud** or use **Listen** on a reply. Windows voice output reads up to 2,200 characters and skips fenced code.
 5. With **Keep running when closed**, closing hides the app. Right-click the tray icon to disable listening or exit. Wake listening pauses during spoken replies, sleep and session lock. Preferences persist across normal exits. Reminders need ORBIT running and the PC awake. Windows can delay alerts. Overdue reminders appear when ORBIT returns.
 
@@ -78,6 +83,8 @@ The offline recognizer uses the default microphone. The voice worker downloads v
 **Start with Windows** registers the installed launcher with the current user's Windows sign-in apps. It starts after sign-in. If Windows blocks it, open **Startup apps** and check that ORBIT is allowed. The installer also offers the startup option without microphone access. On the next normal launch, ORBIT updates the version shown under **Installed apps** for this account. In-app updates preserve the original uninstaller. If your original installer was older than 1.1, switch off startup and wake listening before uninstalling or run the latest Setup once to update the uninstaller.
 
 ### Boundaries and privacy
+
+An app lookup can run a fixed Windows Get-StartApps query and check Steam Start menu shortcuts. The catalog stays in memory for up to five minutes. ORBIT only launches exact unique matches after review. Close matches are suggestions. Some entries with unusual names or identifiers, system tools and games with no Start menu entry are unavailable. Review the app name and publisher yourself. Only use shortcuts and apps you trust. Site searches send your search terms to the selected site through your browser. ORBIT does not access your inbox. Code drafts use the local model and never run automatically. “Write code for this” can include the first 2,500 characters of the previous answer shown in the preview.
 
 The assistant supports a fixed set of actions. It cannot run arbitrary terminal instructions, send messages, make purchases, delete user files, read arbitrary webpages or automate clicks inside other apps. The chat model does not operate your computer. Windows voice output and the optional Windows recognizer depend on the installed speech components.
 
@@ -148,6 +155,7 @@ If the model is missing, run `ollama list` and try `ollama pull qwen3:1.7b`. If 
 | launcher/main.go | Small Windows bootstrap that extracts the bundled Python runtime into a folder named by its build hash. It starts Python and exits so updates can replace the launcher. |
 | launcher/setup_windows.go | Checks the current user’s installation path and starts the embedded installer for unregistered copies. |
 | app.py | Local-only HTTP server, random session token, input limits, per-request dispatch and desktop lifetime. |
+| commands.py and catalog.py | Speech corrections, compound requests and local Start menu lookup. |
 | assistant.py and web/assistant.js | Command parsing, optional local planning, confirmation, action results and the assistant controls. |
 | deskfiles.py and computer.py | Known folders, bounded search, file operations, supported apps, media keys, PC status and live Wikipedia queries. |
 | schedule.py | Local routines, reminders and undo history. |

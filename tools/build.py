@@ -16,6 +16,8 @@ URL = f"https://www.python.org/ftp/python/{PY}/python-{PY}-embed-amd64.zip"
 APP = [
     "app.py",
     "voice.py",
+    "catalog.py",
+    "commands.py",
     "assistant.py",
     "schedule.py",
     "computer.py",
