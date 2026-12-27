@@ -1,6 +1,6 @@
 """Private voice worker. No audio files, network access only in explicit pack setup."""
 
-import commands
+import commands as phrases
 import ctypes as c
 import hashlib
 import json
@@ -487,7 +487,7 @@ def draft(text):
             text,
             flags=re.IGNORECASE,
         )
-    text = commands.normalize(text)
+    text = phrases.normalize(text)
     return text.strip()[:4000]
 
 

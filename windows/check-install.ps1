@@ -64,6 +64,8 @@ function Test-VoiceRuntime {
     $runtime = (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ORBIT\builds') -Directory | Where-Object {Test-Path (Join-Path $_.FullName 'voice.py')} | Select-Object -First 1).FullName
     if (!$runtime) {throw 'Missing packaged voice runtime'}
     $python = Join-Path $runtime 'python.exe'
+    & $python -I -X utf8 -c "import voice, assistant; assert voice.draft('orbin whatsapp app') == 'open WhatsApp'; assert assistant.split('open gmail and find mail from Aman') == ['search gmail for mail from Aman']"
+    if ($LASTEXITCODE) {throw 'Packaged voice command normalization failed'}
     & $python -I -u -X utf8 (Join-Path $runtime 'voice.py') install
     if ($LASTEXITCODE) {throw 'Voice download and verification failed'}
     & $python -I -u -X utf8 (Join-Path $runtime 'voice.py') enhance
