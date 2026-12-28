@@ -45,7 +45,7 @@ GRAMMAR = [
 ]
 PHRASES = frozenset(GRAMMAR[:3])
 # Run a second small grammar for short, frequently misheard computer commands.
-# A command is always just draft text.
+# Only the native shell can request a separate confirmation after readback.
 SHORT = [
     "open calculator",
     "open notepad",
@@ -55,6 +55,7 @@ SHORT = [
     "open google",
     "open youtube",
     "open chrome",
+    "open brave",
     "open paint",
     "open file explorer",
     "open bluetooth settings",
@@ -70,6 +71,9 @@ SHORT = [
     "next track",
     "previous track",
 ]
+# Extra acoustic hypotheses for short app names. A restricted pass may only
+# help if the unrestricted transcript also contains a matching sound.
+APP_HINTS = ["open what sap", "open watts app", "open what sack", "open brave browser", "open word"]
 RATE = 16000
 
 
@@ -288,8 +292,14 @@ class Vosk:
         self.set_partial_words = method("recognizer_set_partial_words", None, ptr, num)
         self.restart_wake()
         self.short = self.grammar(
-            self.model, RATE, json.dumps(SHORT + ["[unk]"]).encode()
+            self.model, RATE, json.dumps(SHORT + APP_HINTS + ["[unk]"]).encode()
         )
+        self.approval = self.grammar(
+            self.model, RATE, json.dumps(DECISIONS + ["[unk]"]).encode()
+        )
+        if not self.approval:
+            raise ValueError("Confirmation decoder unavailable")
+        self.set_words(self.approval, 1)
         self.dictation = self.new(self.model, RATE)
         if not self.wake or not self.dictation or not self.short:
             raise ValueError("Recognizer unavailable")
@@ -333,6 +343,7 @@ class Vosk:
         return bool(status), text
 
     def close(self):
+        self.free(self.approval)
         self.free(self.short)
         self.free(self.dictation)
         self.free(self.wake)
@@ -487,10 +498,11 @@ def draft(text):
             text,
             flags=re.IGNORECASE,
         )
+    text = re.sub(r"^the open (brave(?: browser)?|whatsapp)[.!?,]*$", r"open \1", text, flags=re.I)
     text = phrases.normalize(text)
     # Apply sound-alikes only to command-shaped dictation. Never correct senders.
     text = re.sub(
-        r"^((?:please )?(?:open|launch|start) )(?:what['’]?s up|what sat|whats app|whatsapp)[,.!?]*$",
+        r"^((?:please )?(?:open|launch|start) )(?:what['’]?s up|what sa(?:p|t|ck)|watts (?:hap|app)|whats app|whatsapp)[,.!?]*$",
         r"\1WhatsApp", text, flags=re.I,
     )
     text = re.sub(
@@ -505,7 +517,18 @@ def draft(text):
 
 def rescore(text, short):
     """A constrained decoder can force any phrase onto a known shortcut."""
-    if short not in SHORT or text in SHORT:
+    if text in SHORT:
+        return text
+    if short in APP_HINTS or short == "open brave":
+        primary = text.lower().strip(".,!?")
+        if re.fullmatch(r"(?:open|orbin|oh than|been|the open) brave(?: browser)?", primary):
+            if short in ("open brave", "open brave browser"):
+                return "open brave"
+        if short.startswith(("open what", "open watts")) and re.fullmatch(
+            r"(?:open|helping|been|orbin) (?:watts|what|wants|lots|whats) (?:sap|sack|sat|hap|app|have)", primary
+        ):
+            return "open WhatsApp"
+    if short not in SHORT:
         return text
     first, other = draft(text).casefold(), short.casefold()
     if first == other:
@@ -543,7 +566,7 @@ def command_score(text):
     if not launch:
         return 0
     target = launch[1]
-    if re.fullmatch(r"(?:whatsapp|calculator|notepad|chrome|settings|github|youtube|gmail|vs code)", target, re.I):
+    if re.fullmatch(r"(?:whatsapp|brave(?: browser)?|calculator|notepad|chrome|settings|github|youtube|gmail|vs code)", target, re.I):
         return 3
     if re.fullmatch(r".+ launcher", target, re.I):
         return 2
@@ -723,6 +746,43 @@ class Session:
         self.clips.clear()
 
 
+ACCEPT = {"yes", "confirm", "yes confirm", "yes please"}
+REJECT = {"no", "cancel", "stop", "no cancel", "not now", "do not"}
+DECISIONS = sorted(ACCEPT | REJECT)
+
+
+def decision(free, restricted, confidence, constrained):
+    # A tiny vocabulary can turn unrelated audio into "yes". Require agreement
+    # with unrestricted dictation, including all the words in the utterance.
+    if restricted in REJECT or free in REJECT:
+        return "cancel"
+    if (restricted in ACCEPT and restricted == free and constrained >= 0.85
+            and confidence >= (0.87 if free == "yes" else 0.65)):
+        return "approve"
+    return "unclear"
+
+
+class Confirmation:
+    def __init__(self, engine):
+        self.engine = engine
+        self.audio = bytearray()
+        engine.reset(engine.dictation)
+        engine.reset(engine.approval)
+
+    def block(self, data):
+        e = self.engine
+        self.audio.extend(data)
+        if len(self.audio) >= RATE * 2 * 8:
+            return "timeout"
+        done, text = e.decode(e.dictation, data)
+        if not done:
+            return None
+        e.process(e.approval, bytes(self.audio), len(self.audio))
+        result = json.loads(e.final(e.approval))
+        score = min((w["conf"] for w in result.get("result", [])), default=0)
+        return decision(text, result.get("text", ""), e.confidence, score)
+
+
 def commands(q):
     for line in sys.stdin:
         q.put(line.strip())
@@ -748,18 +808,39 @@ def run(mode, enhanced=False):
                 return 1
             stack.callback(engine.close)
         try:
+            mic = None
+            def release():
+                nonlocal mic
+                if mic is not None:
+                    mic.close()
+                    mic = None
+
+            stack.callback(release)
             mic = Microphone()
-            stack.callback(mic.close)
             session = Session(engine, mode == "wake", refine=refine) if engine else None
+            confirm = None
             peak = 0
             count = 0
             while True:
-                if not control.empty():
+                if mic is None or not control.empty():
                     cmd = control.get()
                     if cmd == "quit":
                         return 0
-                    if session and cmd in ("wake", "dictate"):
-                        session.switch(cmd)
+                    if cmd == "hold":
+                        release()
+                        confirm = None
+                        send("held")
+                        continue
+                    if session and cmd in ("wake", "dictate", "confirm"):
+                        release()
+                        confirm = Confirmation(engine) if cmd == "confirm" else None
+                        mic = Microphone()
+                        if confirm:
+                            send("confirmReady")
+                        else:
+                            session.switch(cmd)
+                    if mic is None:
+                        continue
                 data = mic.read()
                 if not data:
                     continue
@@ -768,7 +849,13 @@ def run(mode, enhanced=False):
                 peak = max(peak, value)
                 if count % 2 == 0:
                     send("level", value)
-                if session:
+                if confirm:
+                    result = confirm.block(data)
+                    if result:
+                        release()
+                        confirm = None
+                        send("decision", result)
+                elif session:
                     if not session.block(data):
                         return 0
                 elif count >= 60:

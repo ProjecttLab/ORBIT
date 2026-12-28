@@ -16,6 +16,7 @@ APPS = {
     "paint": ("system", "mspaint.exe"),
     "file explorer": ("windows", "explorer.exe"),
     "vs code": ("programs", "Microsoft VS Code/Code.exe"),
+    "brave": ("programs", "BraveSoftware/Brave-Browser/Application/brave.exe"),
     "chrome": ("programs", "Google/Chrome/Application/chrome.exe"),
     "edge": ("programs", "Microsoft/Edge/Application/msedge.exe"),
     "firefox": ("programs", "Mozilla Firefox/firefox.exe"),
@@ -88,7 +89,18 @@ def launch(kind, target):
     if os.name != "nt":
         raise ValueError("This action requires ORBIT for Windows.")
     if kind == "app":
-        path = executable(target)
+        try:
+            path = executable(target)
+        except ValueError:
+            if target != "brave":
+                raise
+            import catalog
+
+            match = catalog.lookup("brave", False) or catalog.lookup("brave browser", False)
+            if not match:
+                raise
+            catalog.launch(match)
+            return
         subprocess.Popen([str(path)], cwd=path.parent)
     elif kind in ("folder", "reveal"):
         args = [str(executable("file explorer"))]

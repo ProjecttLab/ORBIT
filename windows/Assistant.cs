@@ -105,7 +105,7 @@ sealed partial class OrbitWindow {
         SetWake(false,false);
     }
 
-    void Mic(bool wake) {
+    void Mic(bool wake,bool approval=false) {
         StopWorker();
         ReleaseMic();
         Indicator("loading");
@@ -129,6 +129,12 @@ sealed partial class OrbitWindow {
                     });
                 };
             } else {
+                if(approval) {
+                    var command=new GrammarBuilder();
+                    command.Culture=english.Culture;
+                    command.Append(new Choices("yes confirm","confirm","yes","cancel","no","stop","do not","not now","yesterday"));
+                    engine.LoadGrammar(new Grammar(command));
+                }
                 engine.LoadGrammar(new DictationGrammar());
                 engine.InitialSilenceTimeout=TimeSpan.FromSeconds(8);
                 engine.BabbleTimeout=TimeSpan.FromSeconds(12);
@@ -148,9 +154,17 @@ sealed partial class OrbitWindow {
                     return;
                 }
                 string words=e.Result==null?"":e.Result.Text;
+                if(approval) {
+                    bool accepted=e.Result!=null && e.Result.Confidence>=0.82f &&
+                        (words=="yes confirm" || words=="confirm" || words=="yes");
+                    ReleaseMic();
+                    if(answer!=null)answer.TrySetResult(accepted?"approve":"cancel");
+                    return;
+                }
                 ReleaseMic();
-                if(words.Length>0) Send("dictation:"+words.Substring(0,Math.Min(4000,words.Length)));
+                if(words.Length>0) FinalWords(words.Substring(0,Math.Min(4000,words.Length)));
                 else Send("notice:No speech detected. Try again.");
+                afterWake=false;
                 if(wakeEnabled) ResumeWake();else Indicator("off");
             });
             engine.SetInputToDefaultAudioDevice();
@@ -159,13 +173,15 @@ sealed partial class OrbitWindow {
                 Indicator("armed");
                 Send("wakeOn");
                 if(trayIcon!=null)trayIcon.Text="ORBIT - listening for Hey Orbit";
-            } else {Indicator("dictating");Send("listen");}
+            } else if(approval) ConfirmationReady();
+            else {Indicator("dictating");Send("listen");}
         } catch(Exception) {
             VoiceFault("Windows speech is unavailable. Check your microphone and English speech pack, or use offline Hey Orbit.",false);
         }
     }
 
     void Say(string text) {
+        if(conversing || afterWake)return;
         SilenceForPlayback();
         try {
             if(voice==null) {
@@ -176,6 +192,7 @@ sealed partial class OrbitWindow {
                 });
             }
             voice.SpeakAsyncCancelAll();
+            ConfigureSpeaker(voice);
             voice.SpeakAsync(text.Substring(0,Math.Min(2200,text.Length)));
             Send("speaking");
         } catch(Exception) {

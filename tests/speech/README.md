@@ -11,3 +11,5 @@ Run the additional five-sentence comparison with a compatible Python environment
     python tests/evaluate_speech.py
 
 Use --pack to point to an unpacked Vosk directory and --enhanced for the Moonshine directory. For a non-Windows development machine install the matching native sherpa-onnx 2.0.4 package and use the Vosk 0.3.45 library for that system. The evaluator sends synthetic speech through the same dictation session and scores both results against the same text. The score counts exact word sequences, ignoring case and punctuation. Variations in word segmentation count as errors. This comparison bypasses wake detection. No audio recording or microphone is needed.
+
+The 1.5.0 confirmation tests use three more Flite rms clips in the same format. “Yes confirm” must pass both decoders. “Cancel” and the near miss “yesterday” must never approve an action.

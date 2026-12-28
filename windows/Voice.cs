@@ -88,7 +88,7 @@ sealed partial class OrbitWindow {
     string Bit(bool value) {return value?"1":"0";}
     void SendOptions() {
         Send("options:"+String.Join(",",Bit(StartsAtLogin()),Bit(keepRunning),Bit(wakeEnabled),
-            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows()),Bit(enhanced),Bit(EnhancedReady())));
+            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows()),Bit(enhanced),Bit(EnhancedReady()),Bit(readBack)));
         Send("voiceState:"+voiceState);
     }
 
@@ -100,6 +100,7 @@ sealed partial class OrbitWindow {
             ring=new VoiceRing();
             ring.Click+=(s,e)=>{ring.Dismiss();BringBack();};
         }
+        afterWake=true;
         ring.Listen();
         Send("heardWake");
         if(!test) SystemSounds.Asterisk.Play();
@@ -124,6 +125,7 @@ sealed partial class OrbitWindow {
     }
 
     void InitVoice() {
+        InitConversation();
         if(test) {SendOptions();return;}
         talkRegistered=RegisterHotKey(Handle,TalkShortcut,0x4003,0x4D);
         try {
@@ -141,6 +143,9 @@ sealed partial class OrbitWindow {
     }
 
     void EndVoice() {
+        CancelConversation(false);
+        expiry.Dispose();
+        if(narrator!=null)narrator.Dispose();
         if(ring!=null){ring.Dispose();ring=null;}
         if(!test) {
             SystemEvents.SessionSwitch-=SessionChanged;
@@ -162,6 +167,7 @@ sealed partial class OrbitWindow {
     }
 
     void PowerState() {
+        CancelConversation(false);
         if(InstallingSpeech)return;
         retryVoice.Stop();
         ReleaseMic();
@@ -187,6 +193,7 @@ sealed partial class OrbitWindow {
     }
 
     void VoiceFault(string message,bool retry) {
+        CancelConversation(false);
         StopWorker();
         ReleaseMic();
         Indicator("fault");
@@ -232,6 +239,9 @@ sealed partial class OrbitWindow {
     }
 
     void WorkerMessage(string msg) {
+        if(ConversationEvent(msg))return;
+        if(msg.StartsWith("dictation:")) {FinalWords(msg.Substring(10));return;}
+        if(msg=="idle" || msg=="armed")afterWake=false;
         if(msg=="enhancing") {Indicator("enhance");return;}
         if(msg=="enhanced" || (msg=="installError" && workMode=="enhance")) {
             StopWorker();
@@ -262,18 +272,19 @@ sealed partial class OrbitWindow {
         else if(msg=="listen") {Indicator("dictating"); Send("listen");}
         else if(msg=="woke") HeardWake();
         else if(msg.StartsWith("level:")) {attempts=0; Send(msg);}
-        else if(msg=="refining" || msg.StartsWith("alternate:") || msg.StartsWith("partial:") || msg.StartsWith("tested:") || msg.StartsWith("dictation:") || msg.StartsWith("notice:") ||
+        else if(msg=="refining" || msg.StartsWith("alternate:") || msg.StartsWith("partial:") || msg.StartsWith("tested:") || msg.StartsWith("notice:") ||
                 msg.StartsWith("download:") || msg=="idle") Send(msg);
     }
 
     void ResumeWake() {
-        if(!wakeEnabled || closing || locked || suspended || pausedForSpeech || InstallingSpeech)return;
+        if(conversing || !wakeEnabled || closing || locked || suspended || pausedForSpeech || InstallingSpeech)return;
         if(useWindows) Mic(true);
         else if(PackReady()) StartWorker("wake");
         else VoiceFault("The offline voice pack is missing. Choose Download & enable to restore it.",false);
     }
 
     void SetWake(bool enabled,bool windows) {
+        CancelConversation(false);
         attempts=0;
         retryVoice.Stop();
         StopWorker();
@@ -289,6 +300,7 @@ sealed partial class OrbitWindow {
     }
 
     void BeginDictation() {
+        CancelConversation(false);
         if(InstallingSpeech || locked || suspended)return;
         if(pausedForSpeech || (voice!=null && voice.State==System.Speech.Synthesis.SynthesizerState.Speaking)) {
             pausedForSpeech=false;
@@ -322,7 +334,22 @@ sealed partial class OrbitWindow {
     }
 
     bool VoiceMessage(string value) {
-        if(value=="voiceInfo") SendOptions();
+        if(value=="voiceInfo") {SendOptions();VoiceChoices();}
+        else if(value=="readBackOn" || value=="readBackOff") {
+            readBack=value=="readBackOn";
+            SaveOption("DraftOnly",!readBack);
+            if(!readBack && conversing) {CancelConversation(true);if(ring!=null)ring.Dismiss();}
+            SendOptions();
+        } else if(value.StartsWith("speaker:"))SelectSpeaker(value.Substring(8));
+        else if(value=="sampleVoice") {
+            if(!conversing && !InstallingSpeech && voiceState!="dictating")
+                Say("Hello, I'm Orbit. I can open your apps after you confirm.");
+        }
+        else if(value=="stopListening") {
+            CancelConversation(false);
+            StopWorker();ReleaseMic();Indicator("off");ResumeWake();
+        }
+        else if(conversing && (value=="testMic" || value=="enhanceOn" || value=="enhanceOff" || value=="retryVoice" || value=="say"))return true;
         else if(value=="startupOn" || value=="startupOff") SetLogin(value=="startupOn");
         else if(value=="trayOn" || value=="trayOff") {
             keepRunning=value=="trayOn";SaveOption("Tray",keepRunning);SaveOption("TrayExplicit",true);SendOptions();
@@ -346,9 +373,7 @@ sealed partial class OrbitWindow {
                 StopWorker();Indicator("off");SendOptions();ResumeWake();
             }
         } else if(value=="dictate") BeginDictation();
-        else if(value=="stopListening") {
-            StopWorker();ReleaseMic();Indicator("off");ResumeWake();
-        } else if(value=="testMic") StartWorker("meter");
+        else if(value=="testMic") StartWorker("meter");
         else if(value=="retryVoice") {
             attempts=0;
             if(wakeEnabled)ResumeWake();else StartWorker("meter");
@@ -420,6 +445,11 @@ sealed class VoiceRing : NativeWindow, IDisposable {
             clock.Start();
             Update();
         }
+    }
+    public void Confirm() {
+        ready=false;
+        EnableWindow(Handle,false);
+        SetLight(Color.FromArgb(255,205,94),13000,"Say yes confirm or cancel");
     }
     public void Refine() {SetLight(Color.FromArgb(178,139,255),30000,"Refining speech");}
     public void Finish(bool ok) {

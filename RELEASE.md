@@ -1,11 +1,9 @@
-ORBIT 1.4.0 for Windows 10 and 11 x64
+ORBIT 1.5.0 for Windows 10 and 11 x64
 
-**Hey Orbit without a window popping up.** A light circles a small ring at the top right of the screen. Blue means listening, purple means refining speech and amber means the microphone needs attention. Click the green check or use Ctrl + Alt + Space to review your draft. Voice commands still require review.
+**Open an app by voice.** Say “Hey Orbit”, wait for the chime and say “Open Brave” or “Open WhatsApp”. Listen to the app name. When the ring turns gold, say “Yes, confirm” to open it or “Cancel” to stop. Silence cancels. ORBIT announces the launch before it sends the request to Windows. The main window can stay hidden.
 
-**More flexible commands.** ORBIT checks supported Windows Start apps and some Steam shortcuts by name. Try “Open WhatsApp”, “Open the game called Minecraft Launcher” or “Open Gmail and find emails from Aman then open YouTube and play a Python tutorial”. Choose a result in YouTube to play it. Gmail opens in the browser. ORBIT does not read your inbox.
+**Choose your voice.** Open Voice & tray to select and preview a Windows voice. Spoken confirmation is enabled by default with wake listening. Short requests may be read aloud. Anyone nearby can hear and answer. Turn off Spoken confirmation for silent drafts. You can still use the microphone button to dictate privately.
 
-**Code drafts.** Try “Open VS Code and write a Python function to reverse a list”. Requires VS Code and a local Ollama model. Review the new text file in Documents before saving as source. ORBIT does not run the code.
+**Listening improvements.** The offline English pack compares two readings of the confirmation and recognizes more pronunciations of WhatsApp and Brave. Check the name before approving. WhatsApp Web is offered when the desktop app is unavailable. One named app or built-in website can open by voice. File operations, code generation and multi-step requests still need on-screen review.
 
-Short speech commands now have stricter checks before a familiar shortcut can replace what you said. Review names carefully. No personal speech training is required.
-
-Update from 1.3.0 using Download and restart. For a fresh installation, use ORBIT-Setup.exe. Windows may show an unknown publisher warning. The installer is unsigned. See SHA256SUMS.txt.
+Use Updates → Check for updates → Download and restart. For a fresh installation, use ORBIT-Setup.exe. Windows may show an unknown publisher warning because the installer is unsigned.

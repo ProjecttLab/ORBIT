@@ -510,3 +510,12 @@ body:not(.assistantMode) #planner,
   margin-right: 8px;
   color: #a4c7ff;
 }
+
+.speakerChoice {
+  display: grid;
+  gap: 9px;
+  margin: 16px 0;
+}
+.speakerChoice label { font-weight: 600; }
+.speakerChoice select { width: 100%; min-width: 0; }
+#wakeBadge[data-mode="confirming"] { color: #e8b251; }

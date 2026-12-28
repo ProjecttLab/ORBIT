@@ -85,7 +85,7 @@ sealed partial class OrbitWindow : Form {
                 if (!e.IsSuccess) Fail("Could not load the local app. "+e.WebErrorStatus.ToString());
                 else if (stage=="Loading ORBIT") stage="Waiting for the local service";
             };
-            core.WebMessageReceived += (s,e) => {
+            core.WebMessageReceived += async (s,e) => {
                 string value=e.TryGetWebMessageAsString();
                 if (test && value.StartsWith("test-error")) {
                     stage=value;
@@ -106,6 +106,17 @@ sealed partial class OrbitWindow : Form {
                         if(ring.ContainsFocus) {Fail("Ring received keyboard focus");return;}
                         WorkerMessage("refining");
                         ring.Update();
+                        ring.Confirm();
+                        ring.Update();
+                        if(ring.ContainsFocus || ring.Enabled) {Fail("Confirmation indicator took input");return;}
+                        try {
+                            var offer=await VoiceRequest("plan","Open Brave",null);
+                            if(offer["target"]!="Brave") {Fail("Incorrect voice target");return;}
+                            await VoiceRequest("drop",null,offer["token"]);
+                            var manual=await VoiceRequest("plan","Open Brave then open Word",null);
+                            if(manual.Count!=0) {Fail("Multi-step voice request escaped manual review");return;}
+                        } catch(Exception ex) {Fail("Hidden voice offer failed: "+ex.Message);return;}
+                        afterWake=false;
                         ring.Finish(true);
                         ring.Update();
                         if(!ring.Enabled || ring.ContainsFocus || Visible) {Fail("Ready ring must allow review without taking focus");return;}

@@ -27,6 +27,8 @@ ALIASES = {
     "text editor": "notepad",
     "browser": "edge",
     "google chrome": "chrome",
+    "brave browser": "brave",
+    "the brave browser": "brave",
     "microsoft edge": "edge",
     "explorer": "file explorer",
     "calc": "calculator",
@@ -443,6 +445,7 @@ class Assistant:
         self.roots = roots if roots is not None else deskfiles.roots_for_user()
         self.guard = threading.Lock()
         self.pending = {}
+        self.spoken = None
         self.thinking = None
         self.active = None
         self.found = {}
@@ -830,8 +833,66 @@ class Assistant:
             )
         raise ValueError("Unknown task.")
 
+    def voice_offer(self, text):
+        """Resolve one named launch. This separate, one-use offer cannot run a chat plan."""
+        with self.guard:
+            self.spoken = None
+        if not isinstance(text, str) or not 1 <= len(text) <= 140 or not text.isprintable():
+            return {}
+        text = text.strip().rstrip(".,!?")
+        direct = re.fullmatch(r"(?:hey )?(whats ?app|brave(?: browser)?)", text, re.I)
+        if direct:
+            text = "open " + direct[1]
+        parts = split(text)
+        if len(parts) != 1 or not re.match(
+            r"^(open|launch|start|bring up|pull up|go to) ", parts[0], re.I
+        ):
+            return {}
+        try:
+            step = parse(parts[0])
+        except ValueError:
+            return {}
+        if not step:
+            return {}
+        if step.kind == "app":
+            target = {"vs code": "V S Code", "word": "Microsoft Word"}.get(
+                step.value, step.value.title()
+            )
+        elif step.kind == "installed":
+            target = step.value[0]
+        elif step.kind == "web" and step.value in computer.SITES.values():
+            site = next(k for k, v in computer.SITES.items() if v == step.value)
+            target = {"whatsapp web": "WhatsApp Web", "gmail": "Gmail",
+                      "youtube": "YouTube"}.get(site, site.title())
+        else:
+            return {}
+        key = secrets.token_urlsafe(24)
+        with self.guard:
+            self.spoken = (key, time.monotonic() + 35, step)
+        return {"token": key, "target": target}
+
+    def voice_launch(self, key, approved):
+        with self.guard:
+            if not self.spoken or self.spoken[0] != key:
+                raise ValueError("Voice confirmation expired.")
+            _, expiry, step = self.spoken
+            self.spoken = None
+        if not approved:
+            return {}
+        if time.monotonic() >= expiry or self.jobs.installing:
+            raise ValueError("Please ask again after ORBIT is ready.")
+        if step.kind == "installed":
+            catalog.launch(step.value)
+        else:
+            computer.launch(step.kind, step.value)
+        return {"sent": True}
+
     def action(self, op, data):
         idx = int(data.get("id", 0))
+        if op == "voice-plan":
+            return self.voice_offer(data.get("text"))
+        if op in ("voice-run", "voice-drop"):
+            return self.voice_launch(data.get("token"), op == "voice-run")
         if op == "suggest":
             return self.suggest(data.get("command"))
         if op == "execute":

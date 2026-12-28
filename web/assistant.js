@@ -13,6 +13,7 @@ const Desk = (() => {
     speaking = false,
     tray = false,
     readReplies = false,
+    readBack = true,
     lastRead = 0;
   let startup = false,
     enhanced = false,
@@ -417,6 +418,16 @@ const Desk = (() => {
       "Testing the microphone",
       "Speak for a few seconds. Watch the level move.",
     ],
+    readback: [
+      "Speaking",
+      "ORBIT is reading back your request",
+      "Wait for the gold ring before answering.",
+    ],
+    confirming: [
+      "Confirm?",
+      "Say “yes, confirm” or “cancel”",
+      "Only the named app or website can open. Silence cancels the request.",
+    ],
     paused: [
       "Voice paused",
       "Listening paused",
@@ -447,7 +458,12 @@ const Desk = (() => {
     if (warning) warning.hidden = !startup || !startupBlocked;
     if (!$("#voiceCard")) return;
     const busy = voiceMode === "install" || voiceMode === "enhance";
+    const talking = ["readback", "confirming"].includes(voiceMode);
     const testing = voiceMode === "meter";
+    set("readBack", "Spoken confirmation", readBack, busy);
+    $("#orbitSpeaker").disabled = busy || talking || testing || listening;
+    panel.querySelector('[data-desk="sampleVoice"]').disabled = $("#orbitSpeaker").disabled;
+    panel.querySelector('[data-desk="cancelTurn"]').hidden = !talking;
     $("#voiceCard").dataset.mode = voiceMode;
     $("#voiceTitle").textContent = info[1];
     $("#voiceInfo").textContent =
@@ -499,7 +515,7 @@ const Desk = (() => {
         ? "Ctrl + Alt + M starts dictation."
         : "The dictation shortcut is unavailable. Use the microphone button.");
     const test = panel.querySelector('[data-desk="testMic"]');
-    test.disabled = busy || listening;
+    test.disabled = busy || listening || talking;
     test.textContent = testing ? "Stop test" : "Test microphone";
     panel.querySelector('[data-desk="cancelVoice"]').hidden = !busy;
     panel.querySelector('[data-desk="mic"]').hidden = busy || testing;
@@ -557,12 +573,18 @@ const Desk = (() => {
         '<section class="voiceGroup">' +
         loginOption() +
         option("tray", "Right-click the tray icon to quit.") +
-        option("wake", "Say Hey Orbit. A glowing ring appears at the top right. Click the green check to review your draft.") +
+        option("wake", "Say Hey Orbit, then give your command after the chime.") +
+        option("readBack", "Hear the app name. When the ring turns gold, say “yes, confirm” or “cancel”. Turn off for silent drafts.") +
         option(
           "enhance",
           "Refine live English drafts offline. Compare both versions in Voice & tray.",
         ) +
-        option("read", "Use your Windows voice.") +
+        option("read", "Read completed chat replies with the selected voice.") +
+        "</section>" +
+        '<section class="speakerChoice"><label for="orbitSpeaker">ORBIT voice</label>' +
+        '<select id="orbitSpeaker"><option value="">Automatic · English preferred</option></select>' +
+        row(button("sampleVoice", "Preview voice", "volume-2") + button("cancelTurn", "Cancel request", "square")) +
+        "<p>Choose a voice installed on this PC. Spoken confirmation reads short requests aloud, even with the window hidden. Anyone nearby can hear and answer.</p>" +
         "</section>" +
         '<p id="neuralHint"></p><p id="voiceHint"></p><div id="voiceInsert"><p id="finalText"></p>' +
         button("insert", "Insert last dictation", "mic") +
@@ -579,8 +601,9 @@ const Desk = (() => {
         '<div id="winSpeech">' +
         button("windowsWake", "Use Windows speech instead", "mic") +
         "<p>This enables wake listening with a compatible English speech pack. No ORBIT voice download is required.</p></div></details>" +
-        '<p id="voiceKeys"></p><p>Voice drafts are never sent automatically. ORBIT does not save recordings. Use the tray menu to turn off the microphone.</p>',
+        '<p id="voiceKeys"></p><p>Single apps and known sites can open after voice confirmation. Other requests need on-screen review. ORBIT does not save recordings. Use the tray menu to turn off the microphone.</p>',
     );
+    $("#orbitSpeaker").addEventListener("change", (event) => post("speaker:" + event.target.value));
     paintVoice();
     post("voiceInfo");
   }
@@ -674,10 +697,23 @@ const Desk = (() => {
         startupBlocked = false,
         enhanced = false,
         enhancedReady = false,
+        readBack = true,
       ] = msg
         .slice(8)
         .split(",")
         .map((x) => x === "1");
+    } else if (msg.startsWith("speakers:")) {
+      const picker = $("#orbitSpeaker");
+      if (!picker) return;
+      const { names, selected } = JSON.parse(msg.slice(9));
+      picker.replaceChildren(new Option("Automatic · English preferred", ""));
+      for (const name of names) picker.add(new Option(name, name));
+      picker.value = selected;
+    } else if (msg.startsWith("heardText:")) {
+      lastVoice = msg.slice(10);
+      alternate = pendingAlternate;
+      pendingAlternate = "";
+      voiceNote = "Heard “" + lastVoice + "”";
     } else if (msg.startsWith("voiceState:")) {
       voiceMode = msg.slice(11);
       if (voiceMode !== "fault") voiceProblem = "";
@@ -816,6 +852,9 @@ const Desk = (() => {
       post(listening ? "stopListening" : "dictate");
       return;
     }
+    if (op === "readBack") return post(readBack ? "readBackOff" : "readBackOn");
+    if (op === "sampleVoice") return post("sampleVoice");
+    if (op === "cancelTurn") return post("stopListening");
     if (op === "read") {
       readReplies = !readReplies;
       post(readReplies ? "readOn" : "readOff");

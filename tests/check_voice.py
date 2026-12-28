@@ -33,11 +33,24 @@ def exercise(engine, samples):
     )
 
 
+def verify_approval(decoder, samples):
+    for name in ("confirm", "cancel", "yesterday"):
+        check = voice.Confirmation(decoder)
+        pcm = bytes(16000) + (samples / (name + ".pcm")).read_bytes() + bytes(96000)
+        for i in range(0, len(pcm), 3200):
+            answer = check.block(pcm[i : i + 3200])
+            if answer:
+                break
+        assert answer and (answer == "approve") == (name == "confirm"), (name, answer)
+    print("Verified spoken confirmation, cancellation and a near miss.")
+
+
 if __name__ == "__main__":
     decoder = voice.Vosk()
     try:
         samples = Path(__file__).parent / "speech"
         exercise(decoder, samples)
+        verify_approval(decoder, samples)
         neural = voice.Moonshine()
         events = []
         session = voice.Session(decoder, False, lambda *x: events.append(x), neural)
