@@ -406,6 +406,7 @@ sealed class VoiceRing : Form {
     protected override CreateParams CreateParams {
         get {
             var p=base.CreateParams;
+            if(!Enabled) p.Style|=0x08000000; // WS_DISABLED
             p.ExStyle|=0x08000000 | 0x00000080; // NOACTIVATE, TOOLWINDOW
             return p;
         }
@@ -413,6 +414,10 @@ sealed class VoiceRing : Form {
     public void Listen() {
         var area=Screen.FromPoint(Control.MousePosition).WorkingArea;
         int x=area.Right-Width-22, y=area.Top+22;
+        // A new Form can request focus while its native handle is being created.
+        // Leave the indicator disabled until there is a draft to review.
+        Enabled=false;
+        Cursor=Cursors.Default;
         ready=false;
         SetLight(Color.FromArgb(63,208,255),75000,"Listening");
         // Present in one native operation, including on a desktop with no active window.
@@ -425,6 +430,8 @@ sealed class VoiceRing : Form {
     public void Refine() {SetLight(Color.FromArgb(178,139,255),30000,"Refining speech");}
     public void Finish(bool ok) {
         ready=ok;
+        Cursor=ok?Cursors.Hand:Cursors.Default;
+        Enabled=ok;
         SetLight(ok?Color.FromArgb(76,240,183):Color.FromArgb(255,185,80),
                  ok?10000:2500,ok?"Click to review draft":"Check voice input");
     }

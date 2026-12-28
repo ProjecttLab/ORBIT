@@ -108,6 +108,7 @@ sealed partial class OrbitWindow : Form {
                         ring.Update();
                         ring.Finish(true);
                         ring.Update();
+                        if(!ring.Enabled || ring.ContainsFocus || Visible) {Fail("Ready ring must allow review without taking focus");return;}
                         Indicator("off");
                         if(ring.Showing) {Fail("Wake indicator did not clear");return;}
                         Show();
