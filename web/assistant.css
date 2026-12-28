@@ -519,3 +519,9 @@ body:not(.assistantMode) #planner,
 .speakerChoice label { font-weight: 600; }
 .speakerChoice select { width: 100%; min-width: 0; }
 #wakeBadge[data-mode="confirming"] { color: #e8b251; }
+#mySpellings { margin-block: 16px; }
+#mySpellings summary { cursor: pointer; font-weight: 600; }
+.wordPair { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); margin-block: 12px; }
+.wordPair input { width: 100%; margin-top: 6px; }
+#savedSpellings .row { justify-content: space-between; padding: 6px 0; }
+#savedSpellings span { overflow-wrap: anywhere; min-width: 0; flex: 1; }

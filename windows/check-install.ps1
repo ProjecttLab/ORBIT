@@ -72,6 +72,10 @@ function Test-VoiceRuntime {
     if ($LASTEXITCODE) {throw 'Enhanced English setup failed'}
     & $python -I -X utf8 (Resolve-Path '.\tests\check_voice.py').Path
     if ($LASTEXITCODE) {throw 'Packaged voice recognition failed'}
+    & $python -I -u -X utf8 (Join-Path $runtime 'voice.py') whisper
+    if ($LASTEXITCODE) {throw 'Whisper setup failed'}
+    & $python -I -X utf8 (Resolve-Path '.\tests\check_voice.py').Path --whisper
+    if ($LASTEXITCODE) {throw 'Packaged Whisper recognition failed'}
 }
 
 function Test-LoginLaunch {

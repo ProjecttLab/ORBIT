@@ -45,7 +45,16 @@ def verify_approval(decoder, samples):
     print("Verified spoken confirmation, cancellation and a near miss.")
 
 
-if __name__ == "__main__":
+def check_whisper(model, samples):
+    phrase = model((samples / "lesson.pcm").read_bytes()).lower()
+    assert "python" in phrase and "list" in phrase, phrase
+    assert not model(bytes(32000))
+    print("Verified packaged offline Whisper with speech and silence.", phrase)
+
+
+if __name__ == "__main__" and "--whisper" in sys.argv:
+    check_whisper(voice.Whisper(), Path(__file__).parent / "speech")
+elif __name__ == "__main__":
     decoder = voice.Vosk()
     try:
         samples = Path(__file__).parent / "speech"

@@ -18,6 +18,8 @@ const Desk = (() => {
   let startup = false,
     enhanced = false,
     enhancedReady = false,
+    whisper = false,
+    whisperReady = false,
     startupBlocked = false,
     packReady = false,
     useWindows = false,
@@ -393,6 +395,11 @@ const Desk = (() => {
       "Getting offline speech ready",
       "Downloading and verifying the English voice pack…",
     ],
+    whisper: [
+      "Downloading",
+      "Setting up Whisper English",
+      "Downloading and verifying the offline model. You can cancel this download.",
+    ],
     enhance: [
       "Downloading",
       "Setting up enhanced English",
@@ -457,7 +464,7 @@ const Desk = (() => {
     const warning = $("#startupWarning");
     if (warning) warning.hidden = !startup || !startupBlocked;
     if (!$("#voiceCard")) return;
-    const busy = voiceMode === "install" || voiceMode === "enhance";
+    const busy = ["install", "enhance", "whisper"].includes(voiceMode);
     const talking = ["readback", "confirming"].includes(voiceMode);
     const testing = voiceMode === "meter";
     set("readBack", "Spoken confirmation", readBack, busy);
@@ -470,7 +477,7 @@ const Desk = (() => {
       busy && progressMB
         ? "Downloaded " +
           progressMB +
-          (voiceMode === "enhance"
+          (["enhance", "whisper"].includes(voiceMode)
             ? " MB. Verifying the English packs…"
             : " of about 55 MB. Both files are checked before use.")
         : info[2];
@@ -487,8 +494,12 @@ const Desk = (() => {
       "enhance",
       "Enhanced English · Moonshine",
       enhanced,
-      busy || listening || testing || useWindows,
+      busy || listening || testing || talking || useWindows,
     );
+    set("whisper", "Whisper · English", whisper, busy || listening || testing || talking || useWindows);
+    $("#whisperHint").textContent = whisperReady
+      ? "Installed. Uses your CPU to check short phrases after you pause."
+      : "Optional download of about 230 MB plus 55 MB if the standard pack is missing. Runs locally after setup.";
     $("#neuralHint").textContent = useWindows
       ? "Turn off Windows speech to use offline English."
       : enhancedReady
@@ -541,6 +552,27 @@ const Desk = (() => {
       "</div>"
     );
   }
+  function listSpellings(data) {
+    const list = $("#savedSpellings");
+    if (!list) return;
+    list.replaceChildren();
+    for (const [heard, use] of Object.entries(data)) {
+      const entry = document.createElement("div");
+      entry.className = "row";
+      const name = document.createElement("span");
+      name.textContent = heard + " → " + use;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "Remove";
+      remove.dataset.desk = "forgetSpelling";
+      remove.dataset.key = heard;
+      remove.setAttribute("aria-label", "Remove " + heard);
+      entry.append(name, remove);
+      list.append(entry);
+    }
+  }
+
   function voice() {
     if (!native)
       return show(
@@ -579,6 +611,8 @@ const Desk = (() => {
           "enhance",
           "Refine live English drafts offline. Compare both versions in Voice & tray.",
         ) +
+        option("whisper", "Check English dictation with OpenAI’s Whisper Base model. Longer processing time on slower PCs.") +
+        '<p id="whisperHint"></p><p>Choose one extra model at a time. Turning both off uses standard speech. Wake detection and spoken approvals always use the standard pack in offline mode.</p>' +
         option("read", "Read completed chat replies with the selected voice.") +
         "</section>" +
         '<section class="speakerChoice"><label for="orbitSpeaker">ORBIT voice</label>' +
@@ -586,6 +620,12 @@ const Desk = (() => {
         row(button("sampleVoice", "Preview voice", "volume-2") + button("cancelTurn", "Cancel request", "square")) +
         "<p>Choose a voice installed on this PC. Spoken confirmation reads short requests aloud, even with the window hidden. Anyone nearby can hear and answer.</p>" +
         "</section>" +
+        '<details id="mySpellings"><summary>My spellings</summary>' +
+        '<p>Fix names and terms in offline English drafts. Matching words change everywhere in future drafts. Check the original under Compare alternate transcript.</p>' +
+        '<div class="wordPair"><label>Heard<input id="wordHeard" placeholder="Ammon" maxlength="48"></label>' +
+        '<label>Use instead<input id="wordUse" placeholder="Aman" maxlength="48"></label></div>' +
+        button("saveSpelling", "Save spelling", "plus") +
+        '<p id="spellingNote" role="status"></p><div id="savedSpellings"></div></details>' +
         '<p id="neuralHint"></p><p id="voiceHint"></p><div id="voiceInsert"><p id="finalText"></p>' +
         button("insert", "Insert last dictation", "mic") +
         '<details id="firstPass" hidden><summary>Compare alternate transcript</summary><p id="firstText"></p>' +
@@ -603,6 +643,14 @@ const Desk = (() => {
         "<p>This enables wake listening with a compatible English speech pack. No ORBIT voice download is required.</p></div></details>" +
         '<p id="voiceKeys"></p><p>Single apps and known sites can open after voice confirmation. Other requests need on-screen review. ORBIT does not save recordings. Use the tray menu to turn off the microphone.</p>',
     );
+    $("#mySpellings").addEventListener("toggle", async (event) => {
+      if (!event.target.open) return;
+      try {
+        listSpellings(await call("spellings"));
+      } catch (err) {
+        if ($("#spellingNote")) $("#spellingNote").textContent = err.message;
+      }
+    });
     $("#orbitSpeaker").addEventListener("change", (event) => post("speaker:" + event.target.value));
     paintVoice();
     post("voiceInfo");
@@ -698,6 +746,8 @@ const Desk = (() => {
         enhanced = false,
         enhancedReady = false,
         readBack = true,
+        whisper = false,
+        whisperReady = false,
       ] = msg
         .slice(8)
         .split(",")
@@ -717,7 +767,7 @@ const Desk = (() => {
     } else if (msg.startsWith("voiceState:")) {
       voiceMode = msg.slice(11);
       if (voiceMode !== "fault") voiceProblem = "";
-      if (!["install", "enhance"].includes(voiceMode)) progressMB = 0;
+      if (!["install", "enhance", "whisper"].includes(voiceMode)) progressMB = 0;
       if (voiceMode !== "dictating") listening = false;
       if (!["armed", "dictating", "meter"].includes(voiceMode)) micLevel = 0;
     } else if (msg.startsWith("level:")) {
@@ -806,13 +856,38 @@ const Desk = (() => {
       return;
     }
     if (op === "startup") return post(startup ? "startupOff" : "startupOn");
+    if (op === "saveSpelling" || op === "forgetSpelling") {
+      const save = op === "saveSpelling";
+      const note = $("#spellingNote");
+      try {
+        const words = save
+          ? await call("save-spelling", { heard: $("#wordHeard").value, use: $("#wordUse").value })
+          : await call("forget-spelling", { heard: key });
+        if (!note.isConnected) return;
+        listSpellings(words);
+        note.textContent = save ? "Saved on this PC." : "Removed.";
+        if (save) {
+          $("#wordHeard").value = "";
+          $("#wordUse").value = "";
+          $("#wordHeard").focus();
+        }
+      } catch (err) {
+        note.textContent = err.message;
+      }
+      return;
+    }
+    if (op === "whisper") {
+      voiceNote = "";
+      progressMB = 0;
+      return post(whisper ? "whisperOff" : "whisperOn");
+    }
     if (op === "enhance") {
       voiceNote = "";
       progressMB = 0;
       return post(enhanced ? "enhanceOff" : "enhanceOn");
     }
     if (op === "cancelVoice")
-      return post(voiceMode === "enhance" ? "cancelEnhance" : "disableWake");
+      return post(["enhance", "whisper"].includes(voiceMode) ? "cancelEnhance" : "disableWake");
     if (op === "testMic") {
       voiceNote = "";
       voiceProblem = "";

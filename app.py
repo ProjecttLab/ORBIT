@@ -18,6 +18,7 @@ from pathlib import Path
 import brain
 import deskfiles
 import updates
+from spellings import Spellings
 from assistant import Assistant
 from jobs import Jobs
 from store import MODELS, STYLES, Store
@@ -52,6 +53,7 @@ class Orbit:
         self.launcher = launcher
         self.jobs = Jobs(self.store)
         self.assistant = Assistant(self.store, self.jobs, roots)
+        self.spellings = Spellings((HOME if launcher else home) / "Speech")
         self.restart = False
         self.token = secrets.token_urlsafe(32)
         bundled = ROOT / "channel.json"
@@ -93,6 +95,12 @@ class Orbit:
             return self.assistant.prepare(
                 field(data, "message", 4000), idx, data.get("route", "auto")
             )
+        if op == "assistant-spellings":
+            return self.spellings.read()
+        if op == "assistant-save-spelling":
+            return self.spellings.change(field(data, "heard", 48), field(data, "use", 48))
+        if op == "assistant-forget-spelling":
+            return self.spellings.change(field(data, "heard", 48))
         if op.startswith("assistant-"):
             return self.assistant.action(op.removeprefix("assistant-"), data)
         if op == "start":

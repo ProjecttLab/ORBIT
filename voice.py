@@ -19,6 +19,8 @@ from contextlib import ExitStack
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from spellings import Spellings
+
 BASE = Path(os.environ.get("LOCALAPPDATA", ".")) / "ORBIT" / "Speech"
 PACK = BASE / "en-1"
 MODEL = "vosk-model-small-en-us-0.15"
@@ -42,6 +44,14 @@ GRAMMAR = [
     "open calculator",
     "the earth is in orbit",
     "hello there",
+    # Anchor the end of the wake phrase when a command follows with no pause.
+    # These hints never select an executable action.
+    "open brave",
+    "open what sap",
+    "open watts app",
+    "open you tube",
+    "open gmail",
+    "open v s code",
 ]
 PHRASES = frozenset(GRAMMAR[:3])
 # Run a second small grammar for short, frequently misheard computer commands.
@@ -170,19 +180,35 @@ NEURAL_DOWNLOADS = (
 )
 
 
-def install_enhanced():
+WHISPER = BASE / "whisper-base-en-1"
+WHISPER_MODEL = "sherpa-onnx-whisper-base.en"
+WHISPER_FILES = ("base.en-encoder.int8.onnx", "base.en-decoder.int8.onnx", "base.en-tokens.txt")
+WHISPER_DOWNLOADS = NEURAL_DOWNLOADS[:2] + (
+    (
+        f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{WHISPER_MODEL}.tar.bz2",
+        "475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542",
+    ),
+)
+
+
+def install_enhanced(whisper=False):
     """Fetch only on request. Validate the archives before unpacking native code."""
     install()
-    if (ENHANCED / "ready").exists():
+    root, model, files, archives = (
+        (WHISPER, WHISPER_MODEL, WHISPER_FILES, WHISPER_DOWNLOADS)
+        if whisper else (ENHANCED, NEURAL_MODEL, NEURAL_FILES, NEURAL_DOWNLOADS)
+    )
+    if (root / "ready").exists():
         return
     send("enhancing")
     with tempfile.TemporaryDirectory(dir=BASE, prefix="neural-") as temp:
         build = Path(temp) / "pack"
         build.mkdir()
         size = 0
-        for i, (url, digest) in enumerate(NEURAL_DOWNLOADS):
+        for i, (url, digest) in enumerate(archives):
             archive = Path(temp) / str(i)
-            size += download(url, digest, archive, size, 115_000_000)
+            limit = 215_000_000 if whisper and i == 2 else 115_000_000
+            size += download(url, digest, archive, size, limit)
             if i < 2:
                 with zipfile.ZipFile(archive) as z:
                     for item in z.infolist():
@@ -199,8 +225,10 @@ def install_enhanced():
             else:
                 with tarfile.open(archive, "r|bz2") as src:
                     for member in src:
-                        name = member.name.removeprefix(NEURAL_MODEL + "/")
-                        if not member.isfile() or name not in NEURAL_FILES:
+                        if not member.name.startswith(model + "/"):
+                            continue
+                        name = member.name.removeprefix(model + "/")
+                        if not member.isfile() or name not in files:
                             continue
                         with (
                             src.extractfile(member) as data,
@@ -208,31 +236,29 @@ def install_enhanced():
                         ):
                             shutil.copyfileobj(data, out)
         required = (
-            *NEURAL_FILES,
+            *files,
             "sherpa_onnx/lib/_sherpa_onnx.cp314-win_amd64.pyd",
             "sherpa_onnx/lib/onnxruntime.dll",
         )
         if not all((build / name).is_file() for name in required):
             raise ValueError("Incomplete neural pack")
         (build / "ready").write_text("1", encoding="ascii")
-        build.rename(ENHANCED)
+        if whisper:
+            shutil.copyfile(Path(__file__).with_name("WHISPER-LICENSE.txt"), build / "LICENSE")
+        build.rename(root)
 
 
-class Moonshine:
-    """Offline second pass over just the speech collected after activation."""
+class OfflinePass:
+    """Process only short phrases after wake or explicit dictation."""
 
-    def __init__(self, root=ENHANCED):
+    @staticmethod
+    def runtime(root):
         sys.path.insert(0, str(root))
         try:
             import sherpa_onnx
         finally:
             sys.path.pop(0)
-        self.decoder = sherpa_onnx.OfflineRecognizer.from_moonshine_v2(
-            encoder=str(root / "encoder_model.ort"),
-            decoder=str(root / "decoder_model_merged.ort"),
-            tokens=str(root / "tokens.txt"),
-            num_threads=2,
-        )
+        return sherpa_onnx.OfflineRecognizer
 
     def __call__(self, pcm):
         # Trim leading and trailing quiet frames while keeping consonants.
@@ -247,6 +273,28 @@ class Moonshine:
         stream.accept_waveform(RATE, [x / 32768 for x in memoryview(audio).cast("h")])
         self.decoder.decode_stream(stream)
         return " ".join(stream.result.text.split())[:4000]
+
+
+class Moonshine(OfflinePass):
+    def __init__(self, root=ENHANCED):
+        self.decoder = self.runtime(root).from_moonshine_v2(
+            encoder=str(root / "encoder_model.ort"),
+            decoder=str(root / "decoder_model_merged.ort"),
+            tokens=str(root / "tokens.txt"),
+            num_threads=2,
+        )
+
+
+class Whisper(OfflinePass):
+    def __init__(self, root=WHISPER):
+        self.decoder = self.runtime(root).from_whisper(
+            encoder=str(root / WHISPER_FILES[0]),
+            decoder=str(root / WHISPER_FILES[1]),
+            tokens=str(root / WHISPER_FILES[2]),
+            language="en",
+            task="transcribe",
+            num_threads=2,
+        )
 
 
 class Vosk:
@@ -587,7 +635,8 @@ def keep_first(first, other, confidence):
 
 
 class Session:
-    def __init__(self, engine, wake, emit=send, refine=None):
+    def __init__(self, engine, wake, emit=send, refine=None, spellings=None):
+        self.spellings = spellings
         self.refine = refine
         self.engine = engine
         self.emit = emit
@@ -601,6 +650,7 @@ class Session:
         self.recent = bytearray()
         self.preview = ""
         self.segments = []
+        self.launch_hint = ""
         self.audio = bytearray()
         self.clips = []
         self.pause = 0
@@ -627,11 +677,13 @@ class Session:
                 self.emit("woke")
                 self.switch("dictate")
                 suffix = " ".join(text.split()[2:])
-                if done and combined and suffix in SHORT:
+                if done and combined and suffix == "open calculator":
                     self.emit("dictation", suffix)
                     self.emit("idle")
                     self.switch("wake")
                 elif audio:
+                    if done and suffix.startswith("open "):
+                        self.launch_hint = suffix
                     self.frames = max(1, len(audio) // 3200)
                     return self.transcribe(audio)
             elif self.frames >= 600 and not text:
@@ -678,7 +730,14 @@ class Session:
             self.engine.reset(rec)
             self.engine.process(rec, bytes(self.recent), len(self.recent))
             short = json.loads(self.engine.final(rec)).get("text", "")
-            text = rescore(text, short)
+            # The wake decoder can cut the first syllable off "open" in
+            # continuous speech. Restore it only when all three agree on the
+            # target and both command decoders independently heard the verb.
+            if (short == self.launch_hint and short in SHORT and short.startswith("open ")
+                    and text in ("in " + short[5:], short[5:])):
+                text = short
+            else:
+                text = rescore(text, short)
         if done and text:
             self.segments.append(text)
             if self.refine:
@@ -708,6 +767,7 @@ class Session:
     def finish(self):
         first = draft(" ".join(self.segments))
         final = first
+        other = first
         if self.refine and first not in SHORT:
             self.emit("refining")
             try:
@@ -734,13 +794,17 @@ class Session:
                         alternate.append(original)
                 final = draft(" ".join(parts))
                 other = draft(" ".join(alternate))
-                if other != final:
-                    self.emit("alternate", other)
             except Exception:  # noqa: BLE001 - a failed second pass must preserve the draft
                 self.emit(
                     "notice",
                     "Enhanced transcription failed. Keeping the first transcript.",
                 )
+        if self.spellings:
+            corrected = self.spellings.apply(final)
+            if corrected != final:
+                other, final = final, corrected
+        if other != final:
+            self.emit("alternate", other)
         self.emit("dictation", final)
         self.audio.clear()
         self.clips.clear()
@@ -789,15 +853,15 @@ def commands(q):
     q.put("quit")
 
 
-def run(mode, enhanced=False):
+def run(mode, enhanced=False, whisper=False):
     control = queue.Queue()
     threading.Thread(target=commands, args=(control,), daemon=True).start()
     with ExitStack() as stack:
         engine = None
         refine = None
-        if enhanced and mode in ("wake", "dictate"):
+        if (enhanced or whisper) and mode in ("wake", "dictate"):
             try:
-                refine = Moonshine()
+                refine = Whisper() if whisper else Moonshine()
             except Exception:  # noqa: BLE001 - allow the basic engine to continue
                 send("fallback")
         if mode != "meter":
@@ -817,7 +881,10 @@ def run(mode, enhanced=False):
 
             stack.callback(release)
             mic = Microphone()
-            session = Session(engine, mode == "wake", refine=refine) if engine else None
+            session = (
+                Session(engine, mode == "wake", refine=refine, spellings=Spellings(BASE))
+                if engine else None
+            )
             confirm = None
             peak = 0
             count = 0
@@ -873,12 +940,13 @@ if __name__ == "__main__":
         "meter",
         "install",
         "enhance",
+        "whisper",
     ):
         sys.exit(2)
-    if sys.argv[1] in ("install", "enhance"):
+    if sys.argv[1] in ("install", "enhance", "whisper"):
         try:
-            if sys.argv[1] == "enhance":
-                install_enhanced()
+            if sys.argv[1] in ("enhance", "whisper"):
+                install_enhanced(whisper=sys.argv[1] == "whisper")
                 send("enhanced")
             else:
                 install()
@@ -887,4 +955,4 @@ if __name__ == "__main__":
             send("installError")
             sys.exit(1)
     else:
-        sys.exit(run(sys.argv[1], sys.argv[2:] == ["--enhanced"]))
+        sys.exit(run(sys.argv[1], sys.argv[2:] == ["--enhanced"], sys.argv[2:] == ["--whisper"]))
