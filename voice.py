@@ -488,6 +488,18 @@ def draft(text):
             flags=re.IGNORECASE,
         )
     text = phrases.normalize(text)
+    # Apply sound-alikes only to command-shaped dictation. Never correct senders.
+    text = re.sub(
+        r"^((?:please )?(?:open|launch|start) )(?:what['’]?s up|what sat|whats app|whatsapp)[,.!?]*$",
+        r"\1WhatsApp", text, flags=re.I,
+    )
+    text = re.sub(
+        r"^(?:open|opened) (?:my )?(?:g ?mail|mail),? (?:and |then )?(?:search(?:ed)?(?: for)?|find) "
+        r"(?:e-?mails?|messages?|(?:a )?(?:mail|meals?)s?) from (?=\S)",
+        "Open Gmail and search for emails from ", text, flags=re.I,
+    )
+    text = re.sub(r"^(open vs code (?:and |then ))right (?=(?:a |the )?(?:\w+ )?(?:code|program|script|function)\b)",
+                  r"\1write ", text, flags=re.I)
     return text.strip()[:4000]
 
 
@@ -522,6 +534,33 @@ def protect_original(first, other, confidence):
         return False
     words = [re.findall(r"[\w']+", t.casefold()) for t in (first, other)]
     return SequenceMatcher(None, *words).ratio() < 0.6
+
+
+def command_score(text):
+    """Grade the structure, without opening apps or querying the Start menu."""
+    text = text.rstrip(".,?!")
+    launch = re.match(r"^(?:please )?(?:open|launch|start) (?:my |the )?(.+)$", text, re.I)
+    if not launch:
+        return 0
+    target = launch[1]
+    if re.fullmatch(r"(?:whatsapp|calculator|notepad|chrome|settings|github|youtube|gmail|vs code)", target, re.I):
+        return 3
+    if re.fullmatch(r".+ launcher", target, re.I):
+        return 2
+    if re.match(r"^(?:draft in VS Code|search (?:gmail|youtube|google|github|wikipedia) (?:for|to play)) ", phrases.combine(text), re.I):
+        return 3
+    return 1
+
+
+def keep_first(first, other, confidence):
+    if protect_original(first, other, 0):
+        return True  # Never trade away a number or a negation.
+    original, revised = command_score(first), command_score(other)
+    if original > revised:
+        return True
+    if revised >= 2 and revised > original and len(other.split()) >= len(first.split()) - 1:
+        return False
+    return protect_original(first, other, confidence)
 
 
 class Session:
@@ -664,9 +703,7 @@ class Session:
                         or re.search(r"\b(.{3,32}?)\1{3,}", candidate)
                     ):
                         candidate = original
-                    if (protect_original(draft(original), draft(candidate), confidence)
-                            or (re.match(r"^(open|launch|start) ", draft(original), re.I)
-                                and not re.match(r"^(open|launch|start) ", draft(candidate), re.I))):
+                    if keep_first(draft(original), draft(candidate), confidence):
                         parts.append(original)
                         alternate.append(candidate)
                     else:

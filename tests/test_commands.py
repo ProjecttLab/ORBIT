@@ -35,6 +35,16 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(voice.draft("explain a note pad and you tube"), "explain a note pad and you tube")
         self.assertEqual(voice.draft("open g mail and search for note pad"), "open Gmail and search for note pad")
 
+    def test_two_pass_command_ranking(self):
+        self.assertTrue(voice.keep_first("open YouTube and play piano lessons", "Open you to bend play piano lessons.", 0.4))
+        self.assertFalse(voice.keep_first("elton minecraft launcher", "Open mine craft launcher.", 0.95))
+        self.assertTrue(voice.keep_first("open Gmail and search for 7 invoices", "Open Gmail and search for invoices", 0.1))
+        self.assertTrue(voice.keep_first("do not open whatsapp", "open WhatsApp", 0.5))
+        self.assertEqual(voice.draft("open what's up"), "open WhatsApp")
+        self.assertEqual(voice.draft("tell me what's up"), "tell me what's up")
+        self.assertEqual(voice.draft("open mail and search for a mail from Arjun"), "Open Gmail and search for emails from Arjun")
+        self.assertEqual(voice.draft("open vs code and right a python function"), "open VS Code and write a python function")
+
     def test_restricted_decoder_does_not_replace_unrelated_commands(self):
         for phrase in ("open minecraft", "orbin whats app", "do not open calculator",
                        "open calculator 2", "open gmail", "where is the library"):

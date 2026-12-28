@@ -362,93 +362,100 @@ sealed partial class OrbitWindow {
 
 // A small, non-activating indicator on the display under the pointer.
 // No transcript is shown over other applications.
-sealed class VoiceRing : Form {
-    [DllImport("user32.dll", SetLastError=true)]
-    static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll")]
-    static extern bool IsWindowVisible(IntPtr hwnd);
-    [DllImport("user32.dll")]
-    static extern bool ShowWindow(IntPtr hwnd, int command);
+sealed class VoiceRing : NativeWindow, IDisposable {
+    const int SizePx=80;
+    const int ToolWindow=0x80, NoActivate=0x08000000;
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int command);
+    [DllImport("user32.dll")] static extern IntPtr GetFocus();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h,int index);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern bool EnableWindow(IntPtr h,bool enable);
+    [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h,IntPtr region,bool redraw);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateEllipticRgn(int left,int top,int right,int bottom);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ValidateRect(IntPtr h,IntPtr rect);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SetWindowText(IntPtr h,string label);
 
-    public bool Showing { get {return IsHandleCreated && IsWindowVisible(Handle);} }
-    public void Dismiss() {
-        clock.Stop();
-        if(IsHandleCreated)ShowWindow(Handle,0); // SW_HIDE
-    }
-
+    public bool Showing { get {return Handle!=IntPtr.Zero && IsWindowVisible(Handle);} }
+    public bool ContainsFocus { get {return Handle!=IntPtr.Zero && (GetFocus()==Handle || GetForegroundWindow()==Handle);} }
+    public bool ShowInTaskbar { get {return (GetWindowLong(Handle,-20)&ToolWindow)==0;} }
+    public bool Enabled { get {return IsWindowEnabled(Handle);} }
+    public event EventHandler Click;
     readonly Timer clock=new Timer { Interval=33 };
     readonly Stopwatch elapsed=new Stopwatch();
+    readonly Bitmap frame=new Bitmap(SizePx,SizePx);
     Color light;
     int lifetime;
     bool ready;
+
     public VoiceRing() {
-        FormBorderStyle=FormBorderStyle.None;
-        ShowInTaskbar=false;
-        TopMost=true;
-        StartPosition=FormStartPosition.Manual;
-        AutoScaleMode=AutoScaleMode.None;
-        ClientSize=new Size(80,80);
-        using(var outline=new GraphicsPath()) {
-            outline.AddEllipse(1,1,78,78);
-            Region=new Region(outline);
-        }
-        BackColor=Color.FromArgb(10,16,31);
-        DoubleBuffered=true;
-        Cursor=Cursors.Hand;
-        AccessibleName="ORBIT voice";
+        // Use an unowned popup with no WinForms control activation or tab handling.
+        CreateHandle(new CreateParams {
+            Caption="ORBIT voice", Width=SizePx, Height=SizePx,
+            Style=unchecked((int)0x88000000), // WS_POPUP | WS_DISABLED
+            ExStyle=NoActivate | ToolWindow | 8 // WS_EX_TOPMOST
+        });
+        IntPtr shape=CreateEllipticRgn(1,1,SizePx-1,SizePx-1);
+        if(SetWindowRgn(Handle,shape,false)==0)DeleteObject(shape);
         clock.Tick+=(s,e)=>{
             if(elapsed.ElapsedMilliseconds>=lifetime)Dismiss();
-            else Invalidate();
+            else Update();
         };
-        SetStyle(ControlStyles.Selectable,false);
     }
-    protected override bool ShowWithoutActivation {get{return true;}}
-    protected override CreateParams CreateParams {
-        get {
-            var p=base.CreateParams;
-            if(!Enabled) p.Style|=0x08000000; // WS_DISABLED
-            p.ExStyle|=0x08000000 | 0x00000080; // NOACTIVATE, TOOLWINDOW
-            return p;
-        }
+    public void Dismiss() {
+        clock.Stop();
+        if(Showing)ShowWindow(Handle,0);
     }
     public void Listen() {
         var area=Screen.FromPoint(Control.MousePosition).WorkingArea;
-        int x=area.Right-Width-22, y=area.Top+22;
-        // A new Form can request focus while its native handle is being created.
-        // Leave the indicator disabled until there is a draft to review.
-        Enabled=false;
-        Cursor=Cursors.Default;
         ready=false;
+        EnableWindow(Handle,false);
         SetLight(Color.FromArgb(63,208,255),75000,"Listening");
-        // Present in one native operation, including on a desktop with no active window.
-        // HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER
-        if(SetWindowPos(Handle,new IntPtr(-1),x,y,Width,Height,0x0010|0x0040|0x0200)) {
+        // No activation, show window, preserve owner order.
+        if(SetWindowPos(Handle,new IntPtr(-1),area.Right-SizePx-22,area.Top+22,
+                        SizePx,SizePx,0x0010|0x0040|0x0200)) {
             clock.Start();
-            Invalidate();
+            Update();
         }
     }
     public void Refine() {SetLight(Color.FromArgb(178,139,255),30000,"Refining speech");}
     public void Finish(bool ok) {
         ready=ok;
-        Cursor=ok?Cursors.Hand:Cursors.Default;
-        Enabled=ok;
+        EnableWindow(Handle,ok);
         SetLight(ok?Color.FromArgb(76,240,183):Color.FromArgb(255,185,80),
                  ok?10000:2500,ok?"Click to review draft":"Check voice input");
     }
     void SetLight(Color color,int duration,string label) {
-        AccessibleName="ORBIT · "+label;
+        SetWindowText(Handle,"ORBIT · "+label);
         light=color;
         lifetime=duration;
         elapsed.Restart();
-        Invalidate();
     }
     protected override void WndProc(ref Message message) {
-        if(message.Msg==0x0021) {message.Result=new IntPtr(3);return;} // MA_NOACTIVATE
+        switch(message.Msg) {
+        case 0x0021: message.Result=new IntPtr(3);return; // MA_NOACTIVATE
+        case 0x0202: if(ready && Click!=null)Click(this,EventArgs.Empty);return;
+        case 0x0020: Cursor.Current=ready?Cursors.Hand:Cursors.Default;message.Result=new IntPtr(1);return;
+        case 0x0014: message.Result=new IntPtr(1);return;
+        case 0x000F:
+            ValidateRect(message.HWnd,IntPtr.Zero);
+            Update();
+            return;
+        }
         base.WndProc(ref message);
     }
-    protected override void OnPaint(PaintEventArgs e) {
-        base.OnPaint(e);
-        var g=e.Graphics;
+    public void Update() {
+        if(!Showing)return;
+        using(var buffer=Graphics.FromImage(frame)) {
+            buffer.Clear(Color.FromArgb(10,16,31));
+            PaintFrame(buffer);
+        }
+        using(var target=Graphics.FromHwnd(Handle))target.DrawImageUnscaled(frame,0,0);
+    }
+    void PaintFrame(Graphics g) {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         float angle=(float)(elapsed.Elapsed.TotalSeconds*230.0-90.0);
         using(var rim=new Pen(Color.FromArgb(85,light),1.5f))g.DrawEllipse(rim,9,9,62,62);
@@ -478,8 +485,9 @@ sealed class VoiceRing : Form {
             }
         }
     }
-    protected override void Dispose(bool disposing) {
-        if(disposing)clock.Dispose();
-        base.Dispose(disposing);
+    public void Dispose() {
+        clock.Dispose();
+        if(Handle!=IntPtr.Zero)DestroyHandle();
+        frame.Dispose();
     }
 }
