@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -47,6 +48,26 @@ sealed partial class OrbitWindow : Form {
         result = 1;
         keepRunning=false;
         Close();
+    }
+
+    static async Task CheckLaunchSequence() {
+        // Simulate the audio completion signal while the main window is hidden.
+        var audio=new TaskCompletionSource<bool>();
+        string said="";
+        var direct=ReadLaunch("Brave",false,line=>{said+=line;return audio.Task;},
+            ()=>{throw new InvalidOperationException("Unexpected confirmation");});
+        if(direct.IsCompleted || said!="Opening Brave.")
+            throw new InvalidOperationException("Readback was skipped or repeated");
+        audio.SetResult(true);
+        if(!await direct)throw new InvalidOperationException("Readback did not allow launch");
+
+        string order="";
+        Func<string,Task> speak=line=>{order+=line.StartsWith("Opening ")?"open":"ask";return Task.FromResult(true);};
+        bool cancelled=await ReadLaunch("WhatsApp",true,speak,()=>{order+="no";return Task.FromResult(false);});
+        if(cancelled || order!="askno")throw new InvalidOperationException("Cancellation was ignored");
+        order="";
+        bool approved=await ReadLaunch("WhatsApp",true,speak,()=>{order+="yes";return Task.FromResult(true);});
+        if(!approved || order!="askyesopen")throw new InvalidOperationException("Incorrect confirmation order");
     }
 
     async void Initialize(object sender, EventArgs args) {
@@ -110,6 +131,7 @@ sealed partial class OrbitWindow : Form {
                         ring.Update();
                         if(ring.ContainsFocus || ring.Enabled) {Fail("Confirmation indicator took input");return;}
                         try {
+                            await CheckLaunchSequence();
                             var offer=await VoiceRequest("plan","Open Brave",null);
                             if(offer["target"]!="Brave") {Fail("Incorrect voice target");return;}
                             await VoiceRequest("drop",null,offer["token"]);

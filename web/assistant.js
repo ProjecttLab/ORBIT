@@ -14,6 +14,7 @@ const Desk = (() => {
     tray = false,
     readReplies = false,
     readBack = true,
+    askBeforeOpening = false,
     lastRead = 0;
   let startup = false,
     enhanced = false,
@@ -428,7 +429,7 @@ const Desk = (() => {
     readback: [
       "Speaking",
       "ORBIT is reading back your request",
-      "Wait for the gold ring before answering.",
+      "Listen for the name of the app or website.",
     ],
     confirming: [
       "Confirm?",
@@ -467,7 +468,9 @@ const Desk = (() => {
     const busy = ["install", "enhance", "whisper"].includes(voiceMode);
     const talking = ["readback", "confirming"].includes(voiceMode);
     const testing = voiceMode === "meter";
-    set("readBack", "Spoken confirmation", readBack, busy);
+    set("readBack", "Spoken commands", readBack, busy);
+    set("askBeforeOpening", "Ask before opening", askBeforeOpening,
+        !readBack || busy || talking || listening);
     $("#orbitSpeaker").disabled = busy || talking || testing || listening;
     panel.querySelector('[data-desk="sampleVoice"]').disabled = $("#orbitSpeaker").disabled;
     panel.querySelector('[data-desk="cancelTurn"]').hidden = !talking;
@@ -481,6 +484,8 @@ const Desk = (() => {
             ? " MB. Verifying the English packs…"
             : " of about 55 MB. Both files are checked before use.")
         : info[2];
+    if (voiceMode === "readback" && askBeforeOpening)
+      $("#voiceInfo").textContent = "Wait for the gold ring before answering.";
     $("#voiceIssue").hidden = !voiceProblem;
     $("#voiceIssue").textContent = voiceProblem;
     $("#voiceStatus").hidden = !(liveNote || voiceNote);
@@ -606,7 +611,8 @@ const Desk = (() => {
         loginOption() +
         option("tray", "Right-click the tray icon to quit.") +
         option("wake", "Say Hey Orbit, then give your command after the chime.") +
-        option("readBack", "Hear the app name. When the ring turns gold, say “yes, confirm” or “cancel”. Turn off for silent drafts.") +
+        option("readBack", "Hear ORBIT repeat the target and open it. Turn off for silent drafts.") +
+        option("askBeforeOpening", "Turn on to require “yes, confirm” or “cancel” after the gold ring appears. Leave off to open after readback.") +
         option(
           "enhance",
           "Refine live English drafts offline. Compare both versions in Voice & tray.",
@@ -618,7 +624,7 @@ const Desk = (() => {
         '<section class="speakerChoice"><label for="orbitSpeaker">ORBIT voice</label>' +
         '<select id="orbitSpeaker"><option value="">Automatic · English preferred</option></select>' +
         row(button("sampleVoice", "Preview voice", "volume-2") + button("cancelTurn", "Cancel request", "square")) +
-        "<p>Choose a voice installed on this PC. Spoken confirmation reads short requests aloud, even with the window hidden. Anyone nearby can hear and answer.</p>" +
+        "<p>Choose a voice installed on this PC. Nearby voices or recordings can trigger launches even with ORBIT hidden. Enable Ask before opening in shared spaces.</p>" +
         "</section>" +
         '<details id="mySpellings"><summary>My spellings</summary>' +
         '<p>Fix names and terms in offline English drafts. Matching words change everywhere in future drafts. Check the original under Compare alternate transcript.</p>' +
@@ -641,7 +647,7 @@ const Desk = (() => {
         '<div id="winSpeech">' +
         button("windowsWake", "Use Windows speech instead", "mic") +
         "<p>This enables wake listening with a compatible English speech pack. No ORBIT voice download is required.</p></div></details>" +
-        '<p id="voiceKeys"></p><p>Single apps and known sites can open after voice confirmation. Other requests need on-screen review. ORBIT does not save recordings. Use the tray menu to turn off the microphone.</p>',
+        '<p id="voiceKeys"></p><p>Spoken commands can open one app or known site at a time. Other requests need on-screen review. ORBIT does not save recordings. Use the tray menu to turn off the microphone.</p>',
     );
     $("#mySpellings").addEventListener("toggle", async (event) => {
       if (!event.target.open) return;
@@ -748,6 +754,7 @@ const Desk = (() => {
         readBack = true,
         whisper = false,
         whisperReady = false,
+        askBeforeOpening = false,
       ] = msg
         .slice(8)
         .split(",")
@@ -927,6 +934,8 @@ const Desk = (() => {
       post(listening ? "stopListening" : "dictate");
       return;
     }
+    if (op === "askBeforeOpening")
+      return post(askBeforeOpening ? "askBeforeOpeningOff" : "askBeforeOpeningOn");
     if (op === "readBack") return post(readBack ? "readBackOff" : "readBackOn");
     if (op === "sampleVoice") return post("sampleVoice");
     if (op === "cancelTurn") return post("stopListening");

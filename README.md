@@ -62,17 +62,17 @@ Click **Assistant** in the sidebar for a new command or choose a mode above your
 
 1. Open **Settings → Voice & startup**. **Enable Hey Orbit at sign-in** starts setup now and registers ORBIT in the tray for your Windows account. The first download needs internet, about 55 MB of data and around 200 MB of free space for installation. Microphone access is optional. You can start ORBIT with Windows without enabling voice.
 2. Click **Test microphone** and speak. Watch the input meter. If it stays flat, expand **Microphone and startup settings**. In **Permissions**, allow microphone access for desktop apps. In **Sound**, choose the correct default input. Check the physical mute key. Retry after changing the input.
-3. Wait for **Listening for “Hey Orbit”**. Say **Hey Orbit**, pause for the chime, then say **Open Brave** or **Open WhatsApp**. Blue means listening and purple means processing or speaking. Wait for ORBIT to repeat the target. When the ring turns gold, say **Yes, confirm** or **Cancel**. Silence cancels. ORBIT announces the launch before sending it to Windows. If WhatsApp is missing from Start, you will hear “WhatsApp Web” before approval.
+3. Wait for **Listening for “Hey Orbit”**. Say **Hey Orbit**, pause for the chime, then say **Open Brave** or **Open WhatsApp**. Blue means listening and purple means processing or speaking. By default, ORBIT says “Opening Brave” and opens it once the announcement finishes. If the installed WhatsApp app is unavailable, ORBIT announces and opens WhatsApp Web.
 4. **Ctrl + Alt + M** starts dictation without the wake phrase. **Ctrl + Alt + Space** brings the window back. Both depend on shortcut availability. To hear responses, enable **Read new replies aloud** or use **Listen** on a reply. Windows voice output reads up to 2,200 characters and skips fenced code.
 5. With **Keep running when closed**, closing hides the app. Right-click the tray icon to disable listening or exit. Wake listening pauses during spoken replies, sleep and session lock. Preferences persist across normal exits. Reminders need ORBIT running and the PC awake. Windows can delay alerts. Overdue reminders appear when ORBIT returns.
 
-#### Spoken confirmation and voice choice
+#### Spoken commands and voice choice
 
-**Spoken confirmation** is on by default when wake listening is enabled. In **Voice & tray** choose an installed Windows voice and use **Preview voice**. The voice also applies to optional spoken chat replies. Turn spoken confirmation off for silent drafts. No voice training or cloud account is needed.
+In **Voice & tray**, enable **Spoken commands** to hear ORBIT announce and open a single named app, game or built-in website after a wake request. Choose an installed Windows voice and try **Preview voice**. If you previously turned off spoken confirmation for silent drafts, that choice carries over. Enable **Spoken commands** to use the new behavior.
 
-One named app, game or built-in website can open after approval. Other requests stay in the editor for review. Click a green check to see a draft. The microphone button and Ctrl + Alt + M are for dictating text. If you hear the wrong app, say **Cancel** and start again with **Hey Orbit**. The offline English pack compares a limited confirmation vocabulary against regular dictation. The optional Windows engine uses Windows speech recognition.
+**Ask before opening** is off by default in 1.6.1. Turn it on to require a spoken answer after ORBIT repeats the target. Wait for the gold ring, then say **Yes, confirm** or **Cancel**. Silence cancels the request in this mode. When the switch is off there is no listening pause before launch. If speech playback fails, ORBIT keeps the request for review.
 
-Short requests can be read aloud even with the app hidden. Anyone nearby or recorded audio can answer. This feature cannot identify the speaker. Turn it off in shared spaces. Switching off the microphone, locking the session or sleeping cancels pending approval.
+Nearby voices or recordings can trigger launches while ORBIT is hidden. The software does not identify speakers. Use silent drafts in shared spaces, or enable **Ask before opening** for an extra check. File operations, code generation and multi-step requests still need review in the app. The microphone button and **Ctrl + Alt + M** are for dictation.
 
 #### Live transcription and optional Enhanced English
 

@@ -93,7 +93,7 @@ sealed partial class OrbitWindow {
     string Bit(bool value) {return value?"1":"0";}
     void SendOptions() {
         Send("options:"+String.Join(",",Bit(StartsAtLogin()),Bit(keepRunning),Bit(wakeEnabled),
-            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows()),Bit(enhanced),Bit(EnhancedReady()),Bit(readBack),Bit(whisper),Bit(WhisperReady())));
+            Bit(readAloud),Bit(PackReady()),Bit(talkRegistered),Bit(useWindows),Bit(registered),Bit(LoginDisabledByWindows()),Bit(enhanced),Bit(EnhancedReady()),Bit(readBack),Bit(whisper),Bit(WhisperReady()),Bit(askBeforeOpening)));
         Send("voiceState:"+voiceState);
     }
 
@@ -349,6 +349,14 @@ sealed partial class OrbitWindow {
 
     bool VoiceMessage(string value) {
         if(value=="voiceInfo") {SendOptions();VoiceChoices();}
+        else if(value=="askBeforeOpeningOn" || value=="askBeforeOpeningOff") {
+            // A change of mode never approves or downgrades an in-flight request.
+            if(!conversing && !afterWake) {
+                askBeforeOpening=value=="askBeforeOpeningOn";
+                SaveOption("AskBeforeOpening",askBeforeOpening);
+            }
+            SendOptions();
+        }
         else if(value=="readBackOn" || value=="readBackOff") {
             readBack=value=="readBackOn";
             SaveOption("DraftOnly",!readBack);
@@ -357,7 +365,7 @@ sealed partial class OrbitWindow {
         } else if(value.StartsWith("speaker:"))SelectSpeaker(value.Substring(8));
         else if(value=="sampleVoice") {
             if(!conversing && !InstallingSpeech && voiceState!="dictating")
-                Say("Hello, I'm Orbit. I can open your apps after you confirm.");
+                Say("Hello, I'm Orbit. This is the voice you will hear.");
         }
         else if(value=="stopListening") {
             CancelConversation(false);

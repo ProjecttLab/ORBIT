@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 sealed partial class OrbitWindow {
-    bool readBack=true, afterWake;
+    bool readBack=true, afterWake, askBeforeOpening;
     string chosenVoice="";
     SpeechSynthesizer narrator;
     Prompt utterance;
@@ -27,6 +27,7 @@ sealed partial class OrbitWindow {
         if(test)return;
         try {
             readBack=!Option("DraftOnly");
+            askBeforeOpening=Option("AskBeforeOpening");
             chosenVoice=Registry.GetValue(@"HKEY_CURRENT_USER\"+VoiceKey,"Speaker","") as string ?? "";
         } catch(Exception) {}
     }
@@ -164,6 +165,33 @@ sealed partial class OrbitWindow {
         Converse(words);
     }
 
+    // Never request a launch until narration has completed successfully.
+    static async Task<bool> ReadLaunch(string target,bool ask,Func<string,Task> speak,Func<Task<bool>> approve) {
+        if(ask) {
+            await speak("I heard, open "+target+". Say yes confirm, or cancel.");
+            if(!await approve())return false;
+        }
+        await speak("Opening "+target+".");
+        return true;
+    }
+
+    async Task<bool> AskBeforeLaunch(int id) {
+        if(!Current(id))return false;
+        answer=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var response=answer.Task;
+        expiry.Start();
+        if(useWindows)Mic(false,true);
+        else if(!WorkerControl("confirm"))throw new InvalidOperationException();
+        string choice=await response;
+        if(!Current(id))return false;
+        expiry.Stop();
+        answer=null;
+        if(useWindows)ReleaseMic();
+        if(choice=="approve")return true;
+        await SpeakLine(id,choice=="cancel"?"Cancelled.":"I didn't hear confirmation. Cancelled.");
+        return false;
+    }
+
     async void Converse(string words) {
         if(conversing)return;
         conversing=true;
@@ -191,28 +219,13 @@ sealed partial class OrbitWindow {
                 await SpeakLine(id,repeat+"Please review this in Orbit.");
                 return;
             }
-            await SpeakLine(id,"I heard, open "+target+". Say yes confirm, or cancel.");
-            if(!Current(id))return;
-            answer=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var response=answer.Task;
-            expiry.Start();
-            if(useWindows)Mic(false,true);
-            else if(!WorkerControl("confirm"))throw new InvalidOperationException();
-            string choice=await response;
-            if(!Current(id))return;
-            expiry.Stop();
-            answer=null;
-            if(useWindows)ReleaseMic();
-            if(choice!="approve") {
-                await SpeakLine(id,choice=="cancel"?"Cancelled.":"I didn't hear confirmation. Cancelled.");
-                return;
-            }
-            await SpeakLine(id,"Opening "+target+".");
-            if(!Current(id))return;
-            string confirmed=key;
+            bool proceed=await ReadLaunch(target,askBeforeOpening,
+                line=>SpeakLine(id,line),()=>AskBeforeLaunch(id));
+            if(!proceed || !Current(id))return;
+            string launchKey=key;
             key=null;
             bool failed=false;
-            try {await VoiceRequest("run",null,confirmed);}catch(Exception) {failed=true;}
+            try {await VoiceRequest("run",null,launchKey);}catch(Exception) {failed=true;}
             if(failed) {
                 await SpeakLine(id,"I couldn't open "+target+". Check the app installation.");
                 return;

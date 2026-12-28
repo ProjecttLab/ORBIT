@@ -115,6 +115,18 @@ def run():
             assert page.evaluate("bridgeMessages.at(-1)==='speaker:B'")
             desk("sampleVoice")
             assert page.evaluate("bridgeMessages.at(-1)==='sampleVoice'")
+            ask = page.locator('[data-desk="askBeforeOpening"]')
+            assert ask.get_attribute("aria-checked") == "false"
+            desk("askBeforeOpening")
+            assert page.evaluate("bridgeMessages.at(-1)==='askBeforeOpeningOn'")
+            page.evaluate("testVoice('options:0,0,1,0,1,1,0,1,0,0,0,1,0,0,1')")
+            assert ask.get_attribute("aria-checked") == "true"
+            desk("askBeforeOpening")
+            assert page.evaluate("bridgeMessages.at(-1)==='askBeforeOpeningOff'")
+            page.evaluate("testVoice('options:0,0,1,0,1,1,0,1,0,0,0,1,0,0,0');testVoice('voiceState:readback')")
+            assert ask.is_disabled()
+            assert "gold ring" not in page.inner_text("#voiceInfo")
+            page.evaluate("testVoice('voiceState:armed')")
             desk("readBack")
             assert page.evaluate("bridgeMessages.at(-1)==='readBackOff'")
             page.evaluate("testVoice('heardText:open brave');testVoice('voiceState:confirming')")
